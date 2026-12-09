@@ -12,6 +12,7 @@ import { type Flight, sendWind } from "../flight.ts";
 import { mountDials } from "../hud/dials.ts";
 import { mountPerf } from "../hud/perf.ts";
 import { Controls } from "../input/actions.ts";
+import { radio } from "../input/radio.ts";
 import { touch } from "../input/touch.ts";
 import { link } from "../net/server.ts";
 import {
@@ -88,10 +89,15 @@ export function mountHud(
   );
   const windSeg = seg("wind", "Wind ", () => pause("wind"));
   const timer = h("span", { class: "seg timer" });
-  const reset = () => vehicle()?.kind !== "ground" && flight.reset();
+  const reset = () => {
+    if (vehicle()?.kind === "ground") return;
+    radio.rest();
+    flight.reset();
+  };
   /** Reset by a tap: the sticks on the glass are let go first (disarmed, the throttle down). */
   const tapReset = () => {
     if (inputSource() === "touch") touch.rest();
+    radio.rest();
     flight.reset();
   };
   // The R key's button, where there are no keys (ui.css shows it on a touch screen).
@@ -154,7 +160,7 @@ export function mountHud(
   if (onFoot) for (const seg of [vehicleSeg.el, viewSeg.el, videoSeg.el]) seg.hidden = true;
   // Under the panels: a panel over a stick's side of the screen keeps its own taps.
   const sticksHost = h("div", { class: "sticks-layer" });
-  const disposeSticks = onFoot ? () => {} : mountSticks(sticksHost);
+  const disposeSticks = onFoot ? () => {} : mountSticks(sticksHost, () => flight.throw());
   const hud = h(
     "div",
     { class: "hud" },
@@ -341,7 +347,11 @@ export function mountHud(
           ? `M steps ${modes.join("/")}`
           : `mode switch: ${modes.join(" / ")}`
       : "";
-    const throwHow = hand ? "; raise the throttle, then T (or the launch switch) throws" : "";
+    const throwHow = !hand
+      ? ""
+      : glass
+        ? "; raise the throttle, then tap Throw"
+        : "; raise the throttle, then T (or the launch switch) throws";
     toast(`${armHow}. ${modeHow}${throwHow}`, "info", glass ? 12000 : 9000);
   };
 

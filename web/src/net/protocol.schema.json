@@ -608,6 +608,41 @@
       "title": "HitMsg",
       "type": "object"
     },
+    "TuneMsg": {
+      "additionalProperties": false,
+      "description": "The player's own flight controller settings for a vehicle, kept from its configurator\n(DESIGN.md \u00a76.6): \"get\" asks what is kept (TuneData answers); \"reset\" forgets it; \"import\"\nadds the tune in `text`, the firmware's dump or diff from a quad of the player's own (its\nPID and rate profiles and filters: the rest is left out). The vehicle, if it is up, starts\nagain on what is kept then.",
+      "properties": {
+        "ch": {
+          "const": "tune",
+          "default": "tune",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "get",
+            "reset",
+            "import"
+          ],
+          "type": "string"
+        },
+        "vehicle": {
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "maxLength": 400000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "ch",
+        "action",
+        "vehicle",
+        "text"
+      ],
+      "title": "TuneMsg",
+      "type": "object"
+    },
     "PayloadSpec": {
       "additionalProperties": false,
       "description": "A charge strapped under a quad (Shoot Down fits it, whichever quad: content/payloads):\ncarried as part of its mass, drawn under it, a part a bullet can hit. Hit, or (one time in\ntwo) when the quad comes down on the ground after a hit, it goes off\n(physics/quad/model.py).",
@@ -1198,6 +1233,41 @@
         "damage"
       ],
       "title": "PhysicsMsg",
+      "type": "object"
+    },
+    "TuneData": {
+      "additionalProperties": false,
+      "description": "What is kept of the player's own flight controller settings for a vehicle, as the\nfirmware's CLI commands, for the video system in use: after a TuneMsg, and whenever what\nits configurator saved has been kept.",
+      "properties": {
+        "ch": {
+          "const": "tune",
+          "default": "tune",
+          "type": "string"
+        },
+        "vehicle": {
+          "type": "string"
+        },
+        "video": {
+          "enum": [
+            "analog",
+            "digital"
+          ],
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ch",
+        "vehicle",
+        "video",
+        "lines"
+      ],
+      "title": "TuneData",
       "type": "object"
     },
     "AuxSpec": {
@@ -1966,12 +2036,26 @@
         },
         "version": {
           "type": "string"
+        },
+        "configurators": {
+          "default": [],
+          "items": {
+            "enum": [
+              "ardupilot-copter",
+              "betaflight",
+              "inav",
+              "none"
+            ],
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
         "map_keys",
         "qgc_port",
-        "version"
+        "version",
+        "configurators"
       ],
       "title": "ConfigMsg",
       "type": "object"
@@ -2082,6 +2166,12 @@
     },
     "TelemetryMsg": {
       "$ref": "#/$defs/TelemetryMsg"
+    },
+    "TuneData": {
+      "$ref": "#/$defs/TuneData"
+    },
+    "TuneMsg": {
+      "$ref": "#/$defs/TuneMsg"
     },
     "Vehicle": {
       "$ref": "#/$defs/Vehicle"

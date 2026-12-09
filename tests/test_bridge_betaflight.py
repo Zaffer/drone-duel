@@ -279,10 +279,11 @@ def test_configure_types_settings_in_once(tmp_path: Path) -> None:
     sitl = fake_sitl(tmp_path, "[CONFIG] Config file processed, EEPROM saved")
     work = tmp_path / "work"
     work.mkdir()
-    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760)
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760) == []
     assert (work / "settings.cli").read_text() == "set a = 1\n"
-    assert not betaflight.configure(sitl, work, "set a = 1   # the same\n", 9605, 7760)
-    assert betaflight.configure(sitl, work, "set a = 2\n", 9605, 7760)
+    assert (work / "baseline.dump").exists(), "its dump, to tell the player's settings by"
+    assert betaflight.configure(sitl, work, "set a = 1   # the same\n", 9605, 7760) is None
+    assert betaflight.configure(sitl, work, "set a = 2\n", 9605, 7760) == []
 
 
 def test_configure_again_after_a_rebuild(tmp_path: Path) -> None:
@@ -290,10 +291,31 @@ def test_configure_again_after_a_rebuild(tmp_path: Path) -> None:
     sitl = fake_sitl(tmp_path, "[CONFIG] Config file processed, EEPROM saved")
     work = tmp_path / "work"
     work.mkdir()
-    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760)
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760) is not None
     sitl.write_text(sitl.read_text() + "# rebuilt\n")
-    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760)
-    assert not betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760)
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760) is not None
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760) is None
+
+
+def test_configure_types_the_players_own_in_after(tmp_path: Path) -> None:
+    """The player's commands go in after the game's, and again whenever they change; one
+    Betaflight rejects is returned, not raised."""
+    sitl = tmp_path / "sitl"
+    # Rejects whatever sets `gone` (the file typed in is its last argument); else says nothing.
+    sitl.write_text(
+        "#!/bin/sh\nfor last; do :; done\n"
+        "grep -q gone \"$last\" && echo '###ERROR IN set: INVALID NAME: gone = 1###'\n"
+        "head -c 64 /dev/zero > eeprom.bin\n"
+    )
+    sitl.chmod(0o755)
+    work = tmp_path / "work"
+    work.mkdir()
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760, ["set b = 2"]) == []
+    assert (work / "tune.cli").read_text() == "set b = 2\n"
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760, ["set b = 2"]) is None
+    refused = betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760, ["set gone = 1"])
+    assert refused == ["ERROR IN set: INVALID NAME: gone = 1"]
+    assert betaflight.configure(sitl, work, "set a = 1\n", 9605, 7760) == []
 
 
 def test_configure_says_what_betaflight_rejected(tmp_path: Path) -> None:

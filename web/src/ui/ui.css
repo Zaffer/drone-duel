@@ -700,6 +700,81 @@
   opacity: 0;
 }
 
+/* ---------- The flight controller's configurator (ui/configurator.ts) ---------- */
+
+.configurator {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--bg);
+  animation: fade-in 150ms var(--ease);
+}
+
+.configurator-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.configurator-bar .muted {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.configurator iframe,
+.configurator-wait {
+  grid-area: 2 / 1;
+}
+
+.configurator iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg);
+}
+
+.configurator-wait {
+  place-self: center;
+  padding: 0 20px;
+  text-align: center;
+}
+
+/* A dump of the player's own, pasted to take its tune from (Options → Firmware). */
+.tune-import {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12px;
+  resize: vertical;
+}
+
+/* The player's own flight controller settings, as its commands (Options → Firmware). */
+.tune-lines {
+  max-height: 150px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* ---------- Pause / options ---------- */
 
 .pause {
@@ -1063,6 +1138,102 @@ html.touch select {
   background: rgb(255 107 53 / 0.35);
 }
 
+/* Each axis's travel where the thumb is not (ui/sticks.ts): left and right above the stick, up and
+   down on its side towards the middle of the screen. A bar runs from the centre's tick to the
+   stick; at the centre the tick lights. */
+.stick .gauge {
+  position: absolute;
+  border-radius: 3px;
+  background: rgb(238 240 247 / 0.12);
+  pointer-events: none;
+}
+
+.stick .gauge.gx {
+  left: 6%;
+  right: 6%;
+  bottom: calc(100% + 7px);
+  height: 5px;
+}
+
+.stick .gauge.gy {
+  top: 6%;
+  bottom: 6%;
+  width: 5px;
+}
+
+.stick-zone.left .gauge.gy {
+  left: calc(100% + 7px);
+}
+
+.stick-zone.right .gauge.gy {
+  right: calc(100% + 7px);
+}
+
+.stick .gauge .fill {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--sky);
+  opacity: 0.85;
+}
+
+.stick .gauge.gx .fill {
+  top: 0;
+  bottom: 0;
+}
+
+.stick .gauge.gy .fill {
+  left: 0;
+  right: 0;
+}
+
+.stick .gauge .mid {
+  position: absolute;
+  background: rgb(238 240 247 / 0.7);
+}
+
+.stick .gauge.gx .mid {
+  left: calc(50% - 1px);
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+}
+
+.stick .gauge.gy .mid {
+  top: calc(50% - 1px);
+  left: -4px;
+  right: -4px;
+  height: 2px;
+}
+
+.stick .gauge.centred .mid {
+  background: var(--leaf);
+  box-shadow: 0 0 6px var(--leaf);
+}
+
+.stick .gauge.gx.centred .mid {
+  left: calc(50% - 2px);
+  width: 4px;
+}
+
+.stick .gauge.gy.centred .mid {
+  top: calc(50% - 2px);
+  height: 4px;
+}
+
+/* Beside a controller, Keyboard flying on: the switches alone, mid-bottom, for want of keys. */
+.touch-controls.switches-only {
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.touch-controls.switches-only .touch-buttons {
+  grid-column: 2;
+  flex-direction: row;
+}
+
+.touch-controls.switches-only .tbtn.brake {
+  display: none;
+}
+
 .touch-buttons {
   display: flex;
   flex-direction: column;
@@ -1080,6 +1251,11 @@ html.touch select {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   touch-action: none;
+}
+
+.tbtn.throw {
+  border-color: var(--sky);
+  color: var(--sky);
 }
 
 .tbtn.arm {
@@ -1460,4 +1636,52 @@ html.touch-sticks .starting {
   html.touch-sticks .scoreboard {
     top: calc(14px + var(--dials-width) * 0.29);
   }
+}
+
+/* The flight controller's configurator on a small screen: the bar is its name and the way
+   back, and the frame has the rest (the configurator lays itself out for a phone). */
+@media (max-width: 900px), (max-height: 560px) {
+  .configurator-bar {
+    gap: 10px;
+    padding: 5px 10px;
+  }
+
+  .configurator-bar strong {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .configurator-bar .muted {
+    display: none;
+  }
+
+  .configurator-bar button {
+    padding: 6px 12px;
+  }
+}
+
+/* Options → Credits (ui/credits.ts): every table's columns alike, the links in the game's colour. */
+.credits table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.credits td:first-child {
+  width: 46%;
+}
+
+.credits td:nth-child(2) {
+  width: 26%;
+}
+
+.credits a {
+  color: var(--sky);
+  text-decoration: none;
+}
+
+.credits a:hover {
+  text-decoration: underline;
 }

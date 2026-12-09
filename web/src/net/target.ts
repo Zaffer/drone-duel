@@ -10,3 +10,16 @@ export const WEB: boolean = typeof DUELS_WEB !== "undefined" && DUELS_WEB === tr
 /** A file of the page's own, by its path from the page: the web version is served from a
  * folder (GitHub Pages: /<repository>/), so nothing of its own is asked for from the root. */
 export const asset = (path: string): string => new URL(path, document.baseURI).href;
+
+/** Where the firmware's configurator connects (ui/configurator.ts): the server's bridge to the
+ * firmware, a WebSocket beside the page. */
+export function configuratorAddress(base: string = document.baseURI): string {
+  const url = new URL("ws/configurator", base);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.href;
+}
+
+/** The address the web version gives the configurator in place of one (net/server.ts): its
+ * frame's stand-in for a WebSocket takes this host as the simulator's flight controller. */
+export const SIM_HOST = "simulator.invalid";
+export const SIM_SOCKET = `ws://${SIM_HOST}/uart1`;

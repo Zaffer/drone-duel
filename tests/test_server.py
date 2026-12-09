@@ -11,7 +11,7 @@ def test_content_and_config() -> None:
     with TestClient(create_app()) as client:
         content = client.get("/api/content").json()
         assert "quad5" in content["vehicles"]
-        assert content["courses"]["areaxo-loop"]["location"] == "area-xo"
+        assert content["courses"]["tokyo-loop"]["location"] == "tokyo"
         config = client.get("/api/config").json()
         assert config["qgc_port"] == 14550
 

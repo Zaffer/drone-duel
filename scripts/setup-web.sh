@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The web version's simulator (DESIGN.md §18): Betaflight and the quad's plant as one
-# WebAssembly module, external/web/sim/sim.wasm, which the page's worker flies
-# (web/src/sim/). Re-running rebuilds what changed.
+# WebAssembly module, external/web/sim/sim.wasm, and INAV as another, inav.wasm, which the
+# page's worker flies (web/src/sim/). Re-running rebuilds what changed.
 #
 # Betaflight is cudaflight's SITL_LOCKSTEP target (Synetic-Labs/cudaflight: Betaflight on a
 # virtual clock, stepped by direct call, no threads or sockets), built with Emscripten and
@@ -74,6 +74,70 @@ emcc -O3 -sSTANDALONE_WASM --no-entry -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=1
     "$CF/obj/main/betaflight_SITL_LOCKSTEP.elf" "$OUT/sfd.o" "$OUT/plant.o" \
     -o "$OUT/sim.wasm"
 rm -f "$OUT/sfd.o" "$OUT/plant.o"
+# INAV 9.1.0, the Chupito's firmware (the native game runs the same release's SITL binary), as
+# a module of its own, external/web/sim/inav.wasm: INAV's SITL target built by Emscripten as
+# the target SITL_WEB, which scripts/inav-web.patch adds (a toolchain "emscripten" beside
+# INAV's "host", and the target), with web/wasm/inavweb.c as its harness (change the patch, not
+# the checkout). INAV's build makes its settings' tables with Ruby and g++
+# (src/utils/settings.rb): Ruby installed, or else the official Ruby image under podman or
+# docker (scripts/ruby-in-container). With neither it is skipped, and the web version has no
+# Chupito.
+INAV_REF="${INAV_REF:-e519b69b02e27c8bdc03b4a0889f1baaae211a54}"
+IS="$EXT/inav-src"
+RUBY="$(command -v ruby || true)"
+if [ -z "$RUBY" ] && { command -v podman || command -v docker; } >/dev/null; then
+    RUBY="$ROOT/scripts/ruby-in-container"
+fi
+if [ -z "$RUBY" ]; then
+    echo "no Ruby, podman or docker: INAV's web build skipped" >&2
+    # The Pages workflow sets this: the published page always has the Chupito.
+    [ -z "${REQUIRE_INAV:-}" ] || exit 1
+else
+    if [ ! -d "$IS/.git" ]; then
+        git init -q "$IS"
+        git -C "$IS" remote add origin https://github.com/iNavFlight/inav.git
+    fi
+    if [ "$(git -C "$IS" rev-parse HEAD 2>/dev/null)" != "$INAV_REF" ]; then
+        git -C "$IS" fetch -q --depth 1 origin "$INAV_REF"
+        git -C "$IS" checkout -q -f FETCH_HEAD
+    fi
+    # A checkout patched with an older patch is put back and patched again (the patch's new
+    # files are only intended for adding, so `git diff` sees them).
+    if ! git -C "$IS" diff --quiet &&
+        ! git -C "$IS" apply --reverse --check "$ROOT/scripts/inav-web.patch" 2>/dev/null; then
+        git -C "$IS" reset -q
+        git -C "$IS" checkout -- .
+        git -C "$IS" clean -fdq -- cmake src
+    fi
+    if git -C "$IS" diff --quiet; then
+        git -C "$IS" apply "$ROOT/scripts/inav-web.patch"
+        git -C "$IS" add -N cmake/emscripten.cmake src/main/target/SITL_WEB
+    fi
+    cmp -s "$ROOT/web/wasm/inavweb.c" "$IS/src/main/target/SITL_WEB/inavweb.c" ||
+        cp "$ROOT/web/wasm/inavweb.c" "$IS/src/main/target/SITL_WEB/inavweb.c"
+    # CMake from PyPI, if none is installed.
+    if command -v cmake >/dev/null; then CMAKE=(cmake); else CMAKE=(uvx --from cmake cmake); fi
+    {
+        "${CMAKE[@]}" -S "$IS" -B "$IS/build-web" -DSITL=ON -DTOOLCHAIN=emscripten \
+            -DWARNINGS_AS_ERRORS=OFF -DRUBY_EXECUTABLE="$RUBY" &&
+            "${CMAKE[@]}" --build "$IS/build-web" --target SITL_WEB -j"$(nproc)"
+    } >"$EXT/inav-web-build.log" 2>&1 || {
+        tail -40 "$EXT/inav-web-build.log"
+        echo "INAV's build failed: see $EXT/inav-web-build.log" >&2
+        exit 1
+    }
+    emcc -O3 -sSTANDALONE_WASM --no-entry -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=16MB \
+        -sSTACK_SIZE=1MB "$IS/build-web/bin/SITL_WEB.elf" -o "$OUT/inav.wasm"
+    echo "built $OUT/inav.wasm ($(stat -c %s "$OUT/inav.wasm") bytes)"
+fi
+
+# The Chupito's model, as scripts/setup.sh fetches it: TBS's Chupito by narenana's Nanawing
+# (sim.narenana.com), used with TBS's permission and credited in the game (Options, Credits).
+mkdir -p "$EXT/web/chupito"
+[ -f "$EXT/web/chupito/chupito_v6.glb" ] ||
+    curl -fsSL -o "$EXT/web/chupito/chupito_v6.glb" \
+        "https://sim.narenana.com/assets/models/real/chupito_v6.glb"
+
 # Betaflight's OSD font, from its configurator (GPL-3.0), as scripts/setup.sh fetches it: the
 # web version's data has it as a picture (drone_duels.webdata).
 BETAFLIGHT_FONT_REF=9f4a52d2702ca0ab109d77b31633b749c5198e47

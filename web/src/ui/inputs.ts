@@ -130,7 +130,9 @@ function aircraft(v: Vehicle): HTMLElement[] {
       "The mode's button (steps through)",
     ]);
   }
-  if (hand) rows.push(["Throw", aux?.launch ? `CH${aux.launch} flick up` : "—", "—", ["T"], "—"]);
+  if (hand) {
+    rows.push(["Throw", aux?.launch ? `CH${aux.launch} flick up` : "—", "—", ["T"], "Throw"]);
+  }
   const modes =
     aux?.mode && aux.modes.length
       ? h(
@@ -186,7 +188,7 @@ export function inputsTab(): HTMLElement {
     h(
       "p",
       { class: "muted" },
-      "A radio's channels are as the Controls tab shows them (a mode 2 radio: throttle and yaw on the left stick). A gamepad flies as a mode 2 radio. With no controller the keyboard flies, or on a touch screen two sticks on the glass, each moved by a thumb anywhere on its side; Keyboard flying on, the keyboard flies whatever else there is.",
+      "A radio's channels are as the Controls tab shows them (a mode 2 radio: throttle and yaw on the left stick). A gamepad flies as a mode 2 radio. With no controller the keyboard flies, or on a touch screen two sticks on the glass, each moved by a thumb anywhere on its side; Keyboard flying on (Options → Controls), the keyboard flies when there is no controller, and beside one when there is: the controller's sticks, with Enter and M taking its arm and mode switches over once pressed (on a touch screen, Arm and Mode buttons).",
     ),
     ...vehicles.flatMap((v) => (v.kind === "ground" ? ground(v) : aircraft(v))),
     h("h4", { class: "section" }, "Hotkeys"),

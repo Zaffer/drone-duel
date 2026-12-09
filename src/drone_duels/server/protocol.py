@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from drone_duels.content.schema import (
     Controller,
     Course,
+    FirmwareKind,
     Location,
     Payload,
     PayloadSpec,
@@ -186,6 +187,19 @@ class HitMsg(Msg):
         return self
 
 
+class TuneMsg(Msg):
+    """The player's own flight controller settings for a vehicle, kept from its configurator
+    (DESIGN.md §6.6): "get" asks what is kept (TuneData answers); "reset" forgets it; "import"
+    adds the tune in `text`, the firmware's dump or diff from a quad of the player's own (its
+    PID and rate profiles and filters: the rest is left out). The vehicle, if it is up, starts
+    again on what is kept then."""
+
+    ch: Literal["tune"] = "tune"
+    action: Literal["get", "reset", "import"]
+    vehicle: str
+    text: str = Field(default="", max_length=400_000)
+
+
 ClientMsg = Annotated[
     SessionMsg
     | RcMsg
@@ -195,7 +209,8 @@ ClientMsg = Annotated[
     | DynamicsMsg
     | RadioSourceMsg
     | TargetMsg
-    | HitMsg,
+    | HitMsg
+    | TuneMsg,
     Field(discriminator="ch"),
 ]
 client_msg = TypeAdapter[ClientMsg](ClientMsg)
@@ -322,8 +337,27 @@ class RadioMsg(Msg):
     channels: list[float] = Field(default_factory=list)
 
 
+class TuneData(Msg):
+    """What is kept of the player's own flight controller settings for a vehicle, as the
+    firmware's CLI commands, for the video system in use: after a TuneMsg, and whenever what
+    its configurator saved has been kept."""
+
+    ch: Literal["tune"] = "tune"
+    vehicle: str
+    video: VideoSystem
+    lines: list[str]
+
+
 ServerMsg = Annotated[
-    StatusMsg | TelemetryMsg | OsdMsg | PlanMsg | DynamicsData | LogMsg | RadioMsg | PhysicsMsg,
+    StatusMsg
+    | TelemetryMsg
+    | OsdMsg
+    | PlanMsg
+    | DynamicsData
+    | LogMsg
+    | RadioMsg
+    | PhysicsMsg
+    | TuneData,
     Field(discriminator="ch"),
 ]
 
@@ -349,6 +383,9 @@ class ConfigMsg(Msg):
     map_keys: MapKeys
     qgc_port: int
     version: str
+    configurators: list[FirmwareKind] = []
+    """The firmwares whose own configurator the game has, to show in the page (DESIGN.md
+    §6.6)."""
 
 
 # The pose: binary, little-endian float64, POSE_FIELDS in order.
@@ -403,6 +440,7 @@ def schema() -> dict[str, Any]:
         RadioSourceMsg,
         TargetMsg,
         HitMsg,
+        TuneMsg,
         StatusMsg,
         TelemetryMsg,
         OsdMsg,
@@ -411,6 +449,7 @@ def schema() -> dict[str, Any]:
         LogMsg,
         RadioMsg,
         PhysicsMsg,
+        TuneData,
         ContentMsg,
         ConfigMsg,
     ]

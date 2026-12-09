@@ -168,7 +168,7 @@ export class QuadModel {
   private readonly cmd = new Float64Array(N);
 
   constructor(
-    private readonly sim: Sim,
+    private sim: Sim,
     readonly frame: Airframe,
     /** The start pad: latitude, longitude, the ground's height above sea level, m. */
     readonly origin: readonly [number, number, number],
@@ -184,6 +184,13 @@ export class QuadModel {
     this.weather = new Weather(wind, WIND_SPAN, seed === undefined ? Math.random : seeded(seed));
     this.groundAlt = origin[2];
     this.s = this.startState();
+  }
+
+  /** The plant is another instance's from now on (the flight controller rebooted, and its
+   * module instance with it): the airframe's state is here, and goes on as it was. */
+  rehost(sim: Sim): void {
+    sim.params.set(this.frame.params);
+    this.sim = sim;
   }
 
   /** Back to the origin, still, on the ground, a fresh pack. */

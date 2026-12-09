@@ -24,7 +24,7 @@ from drone_duels import __version__, ports
 from drone_duels.content.store import Content
 from drone_duels.content.store import load as load_content
 from drone_duels.rc.pilot import Pilot
-from drone_duels.server import prefs
+from drone_duels.server import configurator, prefs
 from drone_duels.server.protocol import (
     ConfigMsg,
     ContentMsg,
@@ -36,6 +36,7 @@ from drone_duels.server.protocol import (
     RcMsg,
     SessionMsg,
     TargetMsg,
+    TuneMsg,
     VideoMsg,
     WindMsg,
     client_msg,
@@ -191,7 +192,12 @@ def create_app(
 
     @app.get("/api/config")
     def get_config() -> ConfigMsg:
-        return ConfigMsg(map_keys=map_keys(), qgc_port=ports.ROUTER_QGC, version=__version__)
+        return ConfigMsg(
+            map_keys=map_keys(),
+            qgc_port=ports.ROUTER_QGC,
+            version=__version__,
+            configurators=["betaflight"] if configurator.built() else [],
+        )
 
     @app.get("/api/prefs")
     def get_prefs() -> dict[str, Any]:
@@ -251,6 +257,37 @@ def create_app(
             pilot.want(client, False)
             pump.cancel()
 
+    @app.websocket("/ws/configurator")
+    async def configurator_endpoint(ws: WebSocket) -> None:
+        """The firmware's configurator, in the page (server.configurator)."""
+        if not local_origin(ws.headers.get("origin")):
+            await ws.close(code=1008)
+            return
+        port = session.configurator_port()
+        try:
+            await configurator.bridge(ws, port)
+        finally:
+            if port is not None:
+                session.configurator_closed()
+
+    @app.get("/configurator/betaflight/")
+    @app.get("/configurator/betaflight/index.html")
+    def betaflight_configurator() -> Response:
+        page = configurator.BETAFLIGHT / "index.html"
+        if not page.exists():
+            raise HTTPException(503, "no configurator: run scripts/setup-configurator.sh")
+        return Response(
+            configurator.index_html(page.read_text()),
+            media_type="text/html",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    if configurator.built():
+        app.mount(
+            "/configurator/betaflight",
+            StaticFiles(directory=configurator.BETAFLIGHT),
+            name="betaflight-configurator",
+        )
     if (CESIUM / "Cesium.js").exists():
         app.mount("/cesium", StaticFiles(directory=CESIUM), name="cesium")
     if VENDOR.is_dir():
@@ -310,6 +347,8 @@ def handle(session: Session, text: str) -> object:
             session.target(msg.action, msg.height_m)
         case HitMsg():
             session.hit(msg.part, msg.motor, msg.impulse_ned, msg.at_frd)
+        case TuneMsg():
+            session.tune(msg.action, msg.vehicle, msg.text)
         case RadioSourceMsg():
             pass  # the connection's own (ws_endpoint)
     return msg

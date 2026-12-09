@@ -31,6 +31,9 @@ class Game {
     content: data.content as unknown as ContentMsg,
     sim: data.sim as SimData,
     module: async () => module!,
+    inavModule: async () => {
+      throw new Error("no INAV in this test");
+    },
     send: (m) => this.out.push(m),
     pose: (f) => {
       this.pose = f;

@@ -285,6 +285,146 @@ export function telemetry(
   };
 }
 
+// INAV, as drone_duels.firmware.inav.Msp reads it.
+
+export const MSP2_INAV_STATUS = 0x2000;
+export const MSP2_INAV_ANALOG = 0x2002;
+export const MSP2_INAV_AIR_SPEED = 0x2009;
+const INAV_ARMED_BIT = 2;
+const INAV_GPS_FIX_2D = 1;
+
+/** INAV's armingFlags bits (fc/runtime_config.h) that block arming, in the game's words
+ * (drone_duels.firmware.inav.ARMING_BLOCKERS). */
+export const INAV_ARMING_BLOCKERS: Readonly<Record<number, string>> = {
+  6: "geozone",
+  7: "failsafe",
+  8: "not level",
+  9: "calibrating",
+  10: "overloaded",
+  11: "navigation unsafe",
+  12: "compass",
+  13: "accelerometer",
+  14: "arm switch",
+  15: "hardware failure",
+  16: "failsafe mode",
+  18: "no RC link",
+  19: "throttle",
+  20: "CLI",
+  21: "CMS menu",
+  22: "OSD menu",
+  23: "roll/pitch not centred",
+  24: "servo autotrim",
+  25: "out of memory",
+  26: "invalid setting",
+  27: "PWM output",
+  28: "no prearm",
+  29: "DShot beeper",
+  30: "landing detected",
+};
+
+/** INAV's flight modes by their boxes' permanent ids (fc/fc_msp_box.c), the one shown first
+ * first; none of them is ACRO (drone_duels.firmware.inav.MODES). */
+const INAV_MODES: readonly (readonly [number, string])[] = [
+  [27, "FAILSAFE"],
+  [10, "RTH"],
+  [28, "WP"],
+  [36, "LAUNCH"],
+  [11, "LOITER"],
+  [53, "CRUISE"],
+  [45, "COURSE"],
+  [3, "ALTHOLD"],
+  [12, "MANUAL"],
+  [1, "ANGLE"],
+  [2, "HORIZON"],
+  [64, "ANGLEHOLD"],
+];
+
+export function inavBlockers(flags: number): string[] {
+  return Object.entries(INAV_ARMING_BLOCKERS)
+    .filter(([bit]) => (flags >>> Number(bit)) & 1)
+    .map(([, name]) => name);
+}
+
+export const inavArmed = (flags: number): boolean => ((flags >>> INAV_ARMED_BIT) & 1) === 1;
+
+/** The flight mode, short, as INAV's OSD would name it: bit i of the status's mode flags is
+ * box `boxes[i]` (permanent ids) active. */
+export function inavModeName(status: Uint8Array, boxes: Uint8Array): string {
+  // MSP2_INAV_STATUS: cycle time, I2C errors, sensors, load (u16 each), profiles (u8),
+  // armingFlags (u32), the box mode flags (to the last byte but one), the mixer profile (u8).
+  const flags = status.subarray(13, status.length - 1);
+  const active = new Set<number>();
+  for (let i = 0; i < boxes.length; i++) {
+    if (((flags[i >> 3] ?? 0) >> (i & 7)) & 1) active.add(boxes[i]!);
+  }
+  for (const [box, name] of INAV_MODES) if (active.has(box)) return name;
+  return "ACRO";
+}
+
+/** The replies an INAV telemetry frame is read from, by command. */
+export const INAV_TELEMETRY_ASKS = [
+  MSP2_INAV_STATUS,
+  MSP_ATTITUDE,
+  MSP_ALTITUDE,
+  MSP_RAW_GPS,
+  MSP2_INAV_ANALOG,
+  MSP2_INAV_AIR_SPEED,
+  MSP_MOTOR,
+] as const;
+
+/** What a ground station sees of INAV, protocol.TelemetryMsg (drone_duels.firmware.inav.Msp's
+ * `telemetry`), from one round of INAV_TELEMETRY_ASKS' replies and MSP_BOXIDS'. */
+export function inavTelemetry(
+  replies: ReadonlyMap<number, Uint8Array>,
+  boxes: Uint8Array,
+): TelemetryMsg {
+  const of = (command: number): DataView => {
+    const r = replies.get(command)!;
+    return new DataView(r.buffer, r.byteOffset, r.byteLength);
+  };
+  const statusReply = replies.get(MSP2_INAV_STATUS)!;
+  const flags = of(MSP2_INAV_STATUS).getUint32(9, true);
+  const attitude = of(MSP_ATTITUDE);
+  const altitude = of(MSP_ALTITUDE);
+  const gps = of(MSP_RAW_GPS);
+  // MSP2_INAV_ANALOG: flags (u8), volts (u16, 10 mV), amps (u16), power, mAh, mWh, capacity
+  // left (u32 each), percent (u8), RSSI (u16).
+  const analog = of(MSP2_INAV_ANALOG);
+  const vbat = analog.getUint16(1, true);
+  const percent = analog.byteLength > 21 ? analog.getUint8(21) : null;
+  const airspeed = of(MSP2_INAV_AIR_SPEED).getUint32(0, true);
+  const motor = of(MSP_MOTOR).getUint16(0, true);
+  const fix = gps.getUint8(0) >= INAV_GPS_FIX_2D;
+  return {
+    ch: "telemetry",
+    armed: inavArmed(flags),
+    mode: inavModeName(statusReply, boxes),
+    lat: fix ? gps.getInt32(2, true) / 1e7 : null,
+    lon: fix ? gps.getInt32(6, true) / 1e7 : null,
+    alt_amsl: fix ? gps.getInt16(10, true) : null,
+    alt_rel: altitude.getInt32(0, true) / 100,
+    roll_deg: attitude.getInt16(0, true) / 10,
+    pitch_deg: -attitude.getInt16(2, true) / 10,
+    yaw_deg: attitude.getInt16(4, true),
+    groundspeed: gps.getUint16(12, true) / 100,
+    airspeed: airspeed / 100,
+    climb: altitude.getInt16(4, true) / 100,
+    throttle_pct: Math.max(0, Math.min(100, (motor - 1000) / 10)),
+    battery_v: vbat / 100,
+    battery_pct: percent,
+    gps_sats: gps.getUint8(1),
+    blockers: inavBlockers(flags),
+  };
+}
+
+/** The grid INAV's MSP DisplayPort draws on, by the resolution it names
+ * (io/displayport_msp_osd.c; drone_duels.firmware.inav.OSD_GRIDS): Betaflight-compatible SD
+ * for analog video, cut to NTSC's 13 rows, Betaflight-compatible HD for digital. */
+export const INAV_OSD_GRIDS: Readonly<Record<"analog" | "digital", Grids>> = {
+  analog: { 0: [30, 16] },
+  digital: { 3: [53, 20] },
+};
+
 // MSP DisplayPort: the OSD.
 
 const CLEAR = 2;

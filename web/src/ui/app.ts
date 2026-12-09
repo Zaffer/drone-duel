@@ -37,6 +37,7 @@ import { updatePrefs } from "../state/prefs.ts";
 import { after, frames } from "../streams/time.ts";
 import { gpsPlace, isGpsPlace, parseLatLon } from "../world/places.ts";
 import type { World } from "../world/world.ts";
+import { FIRMWARE_NAMES } from "./configurator.ts";
 import { h, render, untracked } from "./h.ts";
 import { hudSlots, mountHud } from "./hud.ts";
 import { icons } from "./icons.ts";
@@ -335,6 +336,11 @@ export function mountApp(root: HTMLElement, world: World): void {
           else fly(loc, v.id, 0, (f) => m.run!(f));
         }),
       );
+      // The pick follows Options → Vehicle while the menu is up.
+      const disposePick = effect(() => {
+        const id = vehicleId();
+        if (id && picks.some((v) => v.id === id)) picked(id);
+      });
       const disposeCards = effect(() =>
         cards.forEach((c, i) => c.classList.toggle("selected", picks[i]!.id === picked())),
       );
@@ -359,6 +365,7 @@ export function mountApp(root: HTMLElement, world: World): void {
       };
       const disposeLobby = m.lobby?.(lobby, ctx);
       lobbyTeardown = () => {
+        disposePick();
         disposeCards();
         disposeLobby?.();
       };
@@ -388,7 +395,8 @@ export function mountApp(root: HTMLElement, world: World): void {
       "button",
       {
         class: "corner-btn",
-        title: "Controls, keys and how to fly, video, wind, graphics, audio (O)",
+        title:
+          "Controls, keys and how to fly, video, wind, graphics, audio, the vehicle and its firmware (O)",
         "aria-label": "Options",
         onclick: () => openPause(root, null, "controls"),
       },
@@ -534,12 +542,7 @@ export function mountApp(root: HTMLElement, world: World): void {
 }
 
 export function vehicleCard(v: Vehicle, onPick: () => void): HTMLButtonElement {
-  const fw = {
-    "ardupilot-copter": "ArduCopter 4.7",
-    betaflight: "Betaflight 2026.6",
-    inav: "INAV 9.1",
-    none: "no FC",
-  }[v.firmware.kind];
+  const fw = FIRMWARE_NAMES[v.firmware.kind];
   const phys = { quad: "SkyFlow racer5in", wing: "strips + VLM", "browser-truck": "Rapier" }[
     v.physics.kind
   ];

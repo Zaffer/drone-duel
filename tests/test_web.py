@@ -37,7 +37,9 @@ def test_generated_files_compare_by_value_not_by_the_last_digit() -> None:
 def test_the_content_is_what_flies_in_the_page() -> None:
     content = load()
     msg = webdata.web_content(content)
-    assert set(msg.vehicles) == {"quad5-betaflight", "truck"}
+    assert set(msg.vehicles) == {"quad5-betaflight", "chupito", "truck"}
+    # Without INAV's module beside the page, no INAV vehicle.
+    assert set(webdata.web_content(content, inav=False).vehicles) == {"quad5-betaflight", "truck"}
     assert set(msg.locations) == set(content.locations)
     assert all(isinstance(loc.ground_alt_m, float) for loc in msg.locations.values()), (
         "the page has nobody to ask for a ground left 'auto'"
@@ -49,7 +51,8 @@ def test_the_content_is_what_flies_in_the_page() -> None:
 def test_the_simulators_data_has_each_quads_settings_and_airframe() -> None:
     content = load()
     data = webdata.sim_data(content)
-    assert set(data["vehicles"]) == {"quad5-betaflight"}
+    assert set(data["vehicles"]) == {"quad5-betaflight", "chupito"}
+    assert set(data["airframes"]) == {"racer5in"}, "a wing's airframe is the page's own port"
     quad = data["vehicles"]["quad5-betaflight"]
     assert quad["airframe"] == "racer5in"
     for video, grid in (("analog", "NTSC"), ("digital", "HD")):

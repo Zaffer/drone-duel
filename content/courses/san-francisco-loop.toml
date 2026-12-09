@@ -1,0 +1,51 @@
+# Eight gates round a loop to the left; gate 1 straight ahead of the start pad.
+name = "SFO loop"
+location = "san-francisco"
+laps = 2
+alt_ref = "agl"
+
+# The gate: a 2.7 m square frame, 0.26 m deep, round a 1.5 m square way through.
+[gate]
+inside_m = [1.5, 1.5]
+outside_m = [2.7, 2.7]
+depth_m = 0.26
+
+[[gates]]
+at = [37.6283422, -122.3924566]
+alt_m = 4.0
+ypr_deg = [117.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6283131, -122.3920673]
+alt_m = 5.5
+ypr_deg = [72.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6285105, -122.3917659]
+alt_m = 4.0
+ypr_deg = [27.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6288189, -122.3917291]
+alt_m = 5.5
+ypr_deg = [342.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6290575, -122.3919784]
+alt_m = 4.0
+ypr_deg = [297.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6290867, -122.3923678]
+alt_m = 5.5
+ypr_deg = [252.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6288892, -122.3926691]
+alt_m = 4.0
+ypr_deg = [207.9, 0.0, 0.0]
+
+[[gates]]
+at = [37.6285809, -122.3927059]
+alt_m = 5.5
+ypr_deg = [162.9, 0.0, 0.0]

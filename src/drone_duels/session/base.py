@@ -252,6 +252,21 @@ class Firmware(ABC):
     def rc_lost(self) -> None:
         """The radio went quiet (the page is gone): behave as a receiver that lost its link."""
 
+    def configurator_port(self) -> int | None:
+        """The TCP port its own configurator talks to (MSP and the CLI, as a board's USB port
+        carries), for the server to bridge the page to (DESIGN.md §6.6). None: it has none
+        here."""
+        return None
+
+    def configurator_closed(self) -> None:  # noqa: B027 - a hook: most have nothing to do
+        """The page's configurator has been on that port, and gone: what it saved may be kept
+        now."""
+
+    def forget_tune(self, keep_first: bool = False) -> None:  # noqa: B027 - a hook
+        """The player's own settings are being changed from outside (put back to the game's,
+        or added to from a dump): keep no more of them from this run. `keep_first`: but what
+        this run has saved so far, first."""
+
     def set_video(self, video: VideoSystem) -> bool:
         """Take another video system's OSD grid while running. False when this firmware takes it
         only at boot: the session then respawns the vehicle."""

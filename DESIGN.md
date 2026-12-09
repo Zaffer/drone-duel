@@ -23,7 +23,7 @@ for real.
 - Modes: **Free Fly**, **Duel** (a drone or the Chupito against the truck) and **Race** (live
   head to head through gates). Modes are plugins, so more can follow.
 - A mode (the menu's scenario), a place, then a vehicle, picked from a menu: Free Fly at
-  Toronto's Billy Bishop, or a Race at AreaXO (the race runs the place's course).
+  Toronto's Billy Bishop, or a Race at Tokyo's Haneda (the race runs the place's course).
 - Vehicle select: the 5" quad, the Chupito or the truck, in the menu or in flight (the pause
   menu). Switching respawns you at the place's start.
 - Views: FPV (the camera feed with the real OSD), chase near and far, a line-of-sight spotter,
@@ -258,9 +258,9 @@ drone-duels/
   pyproject.toml            name drone-duels · package drone_duels · script `duels`
   DESIGN.md  ROADMAP.md  CLAUDE.md  README.md
   content/
-    locations/              billy-bishop.toml, area-xo.toml          (place, ground, start pads)
+    locations/              billy-bishop.toml, new-york.toml, …     (place, ground, start pads)
     vehicles/               quad5.toml, quad5-betaflight.toml, chupito.toml, truck.toml
-    courses/                areaxo-1.toml                            (race gates)
+    courses/                tokyo-loop.toml                          (race gates)
     controllers/            literadio2.toml, tx15.toml, t8l.toml     (default channel maps)
   firmware/
     ardupilot/              copter-quad5.parm, sitl.parm, json-frame notes
@@ -271,6 +271,8 @@ drone-duels/
                             mavlink-router, bun, web deps, Chupito GLB
   scripts/setup-web.sh      the web version's simulator (§18): emsdk, cudaflight (built with
                             cudaflight-web.patch) and web/wasm/ to external/web/sim/sim.wasm
+  scripts/setup-configurator.sh  Betaflight's configurator (§6.6), built as it is (setup.sh
+                            runs it)
   tools/                    gen_protocol_ts.py (pydantic → web/src/net/protocol.ts),
                             models/ (fpvmodel, truckmodel, operatormodel, operatortextures,
                             gltf, fbx: GLB asset builders)
@@ -280,7 +282,8 @@ drone-duels/
     content/                pydantic schemas + loader for content/*.toml, prefs
     server/                 FastAPI app, /ws protocol (pydantic models), REST, static files
     session/                Session, slots, vehicle lifecycle, mode hooks on the server side
-    firmware/               base.py (Firmware protocol), ardupilot.py, inav.py, betaflight.py
+    firmware/               base.py (Firmware protocol), ardupilot.py, inav.py, betaflight.py,
+                            tune.py (the player's own settings, kept: §6.6)
     bridges/                ardupilot_json.py, xplane.py, betaflight.py
     physics/
       core/                 (stdlib only) rigidbody, atmosphere, weather (MIL-F-8785C), ground
@@ -316,15 +319,18 @@ drone-duels/
       input/                actions (the controls' tables), radio, mapping, calibration, touch
       audio/
       sim/                  the web version's simulator, in a worker (§18): module (the
-                            WebAssembly), quad, weather, msp, vehicle, session, worker
+                            WebAssembly), quad, weather, msp, vehicle, session, tune, worker
+      configurator-socket.ts  the web version's link from Betaflight's configurator, a
+                            script of its page (§6.6)
     wasm/                   the simulator's C: bfweb.c (Betaflight's harness), plant.c,
                             sfd.c/.h (SkyFlow-Dynamics' generated C backend)
     test/                   bun test
   tests/                    pytest (physics goldens, bridges, content, session, protocol)
 ```
 
-`external/` (git-ignored, from `scripts/setup.sh`) keeps ArduPilot, INAV, Betaflight and
-mavlink-router; `scripts/setup-web.sh` adds emsdk, cudaflight and the built simulator.
+`external/` (git-ignored, from `scripts/setup.sh`) keeps ArduPilot, INAV, Betaflight, its
+configurator and mavlink-router; `scripts/setup-web.sh` adds emsdk, cudaflight and the built
+simulator.
 The web libraries (Cesium, Rapier, Trystero, milsymbol, alien-signals) become bun dependencies
 pinned in `web/package.json`, no longer tarballs copied by hand. analog-vision is a git
 dependency, `github:Synetic-Labs/Analog-Vision#<commit>` (its `package.json` exports
@@ -356,9 +362,9 @@ camera = { tilt_deg = 30, hfov_deg = 120, offset_m = [0.06, 0, -0.02] }
 launch = "ground"                         # ground | hand (Chupito) | drive (truck)
 dynamics_overlay = false
 
-# content/courses/areaxo-1.toml
-name = "AreaXO: the loop"
-location = "area-xo"
+# content/courses/tokyo-loop.toml
+name = "Haneda Airport loop"
+location = "tokyo"
 laps = 2
 alt_ref = "agl"                           # agl | amsl
 [[gate]]
@@ -536,6 +542,113 @@ textured from the listing's maps (shrunk into `assets/quantum_textures/` by
 `tools/models/operatortextures.py`). Drawn only, for the aircraft (the truck's driver is in it). The
 spotter view is their eye, so they are hidden in it; ground sampling looks through them, and the
 analog link's far end is their goggles.
+
+### 6.6 The flight controller's configurator
+
+The firmware's own settings (rates, PIDs, filters, modes, the OSD's layout, its CLI) are set
+the way a pilot sets a real board's: in the firmware's own configurator, not in a panel of
+ours. For Betaflight that is betaflight-configurator, a static web app (GPL-3.0), built
+unchanged by `scripts/setup-configurator.sh` at a pinned commit and shown in a frame over the
+game (`web/src/ui/configurator.ts`), opened from the options' Firmware tab (§11). INAV's is to
+follow (ROADMAP.md). The button is its name, not its logo: Betaflight's name and logos are
+registered trademarks, and its hardware policy asks for written permission to put them on a
+product (betaflight.com/hardware, read 2026-11-22); inside the frame the configurator shows
+its own, as it is.
+
+```
+ the page ── frame: configurator/betaflight/?connect=<the link's address>
+                 │  the configurator's own link to a SITL: a WebSocket of raw bytes
+ the game:    server/configurator.py `bridge` ── TCP ── Betaflight SITL, UART1 (MSP and the CLI)
+ the web one: a stand-in for the WebSocket ── a MessagePort ── the worker's Betaflight, UART1
+```
+
+- **UART1 is the board's USB port.** The game reads Betaflight on UART2 to UART4 (§6.2), so the
+  configurator has a port of its own (`ports.SlotPorts.betaflight_configurator`,
+  `Firmware.configurator_port`) and the two never share a link. The bridge takes only the
+  game's own page (as `/ws` does) and only while the vehicle is ready.
+- **Served as it is, but for its index.html's head**, where the server adds the mark by which
+  the configurator knows a device serves it (no serial port asked for, no service worker) and
+  its settings' defaults here: no first-run dialog, dark, no statistics sent, Auto-Connect on.
+  The frame is the page's own origin, so Chrome asks nothing to let it reach the bridge (the
+  configurator hosted at app.betaflight.com is a public site reaching into this machine, which
+  Chrome's local network access check refuses or asks about; measured 2026-11-22, Chrome 158).
+- **In flight or on the bench.** In a flight it opens over it: the sim keeps running under the
+  frame, with the radio's sticks still reaching the receiver (the Receiver tab shows them).
+  From the main menu there is no flight, so the page starts the vehicle on its pad for as long
+  as the configurator is open, feeds it the radio, and stops it after (`Opening.bench`).
+- **A reboot is real.** Save and Reboot, and the CLI's `save` and `exit`, are SITL exiting
+  with 0. `firmware/betaflight.py` starts it again on the eeprom as it left it, the session
+  stays ready, the game's links to it open again by themselves, and the configurator connects
+  again (its Auto-Connect). Measured (2026-11-22): ready to arm 2 s after the reboot is asked.
+- **The CLI is left for a page that goes.** A board in its CLI answers no MSP and will not arm
+  until it reboots; the configurator leaves it as its CLI tab closes, but a frame closed on
+  that tab never does. The bridge sees Betaflight's CLI open and, when the page goes with it
+  open, types `exit` and waits for the firmware to drop the link.
+- **The firmware's rules hold**: it saves only while disarmed. Connecting neither disarms it
+  nor stops it arming: Betaflight's simulator build skips that.
+- The Betaflight version and the configurator's need not match: the configurator speaks MSP
+  API 1.44 to 1.49, and Betaflight 2026.6 is 1.48 (the web version's, cudaflight's, too).
+
+**The player's own settings, kept** (`firmware/tune.py`; `web/src/sim/tune.ts` in the web
+version). What the configurator saves is in the vehicle's eeprom, which the game types afresh
+whenever its own settings files, the video system (its OSD's grid) or the firmware's build
+change. So the player's changes are kept apart, as the firmware's own commands, and typed in
+after the game's whenever an eeprom is made:
+
+- **Told from the game's by the firmware itself.** Beside each eeprom is the firmware's
+  `dump all` of it as the game typed it. When the eeprom has been written (looked at as a
+  reboot ends, as the configurator closes, as the vehicle stops), a second instance of the
+  firmware dumps a copy of it, and the commands in that dump that the game's has not, section
+  by section (the master's, each profile's after the command that selects it), are the
+  player's. A dump, not a `diff`: a `diff` leaves out what is at the firmware's default, so a
+  setting of the game's put back to the default would go unseen. `feature`, `beeper` and
+  `beacon` are compared by what they end up as (a dump lists them off, then on).
+- **Only from a run the configurator was used in.** Betaflight saves on its own too: a stick
+  command's accelerometer trim was seen in one of six starts on touch sticks (2026-11-22). A
+  flight that never opened the configurator keeps nothing.
+- **By vehicle, the OSD's by video system.** `osd_*` and `vcd_*` are laid out for one grid, so
+  an analog layout is not typed onto a digital screen; everything else (rates, PIDs, modes) is
+  the vehicle's whatever it is watched through. One file a vehicle, beside the preferences
+  (`~/.config/drone-duels/tunes/<vehicle>.cli`); in the web version, in the browser
+  (`net/api.ts`), handed to the worker as it starts and back as it changes.
+- **The game's settings win where the player set nothing**, so a newer game's fixes come
+  through; a command a newer firmware rejects is said and skipped; and a vehicle that will not
+  start with the player's settings in says so, with the way back.
+- **The way back** is the Firmware tab's (§11): the commands kept are listed there, and
+  "Back to the game's settings" forgets them (`protocol.TuneMsg`; a vehicle that is up starts
+  again).
+- **A dump from a quad of the player's own** can be pasted or loaded there ("Import a dump"),
+  but only its tune is taken (`tune.tuning`): each PID and rate profile's settings, the gyro's
+  filters, the sticks' smoothing and deadbands. A whole dump would undo what the game needs of
+  the firmware to fly it at all: its serial ports, its receiver, the switches its modes are
+  on (and a `diff all` begins with `defaults nosave`), and it names a board's pins. The
+  commands go in after what is already kept, and whenever an eeprom has been made with the
+  player's commands in it, it is read back as a save is, so what is kept is what the firmware
+  holds: without what was the game's anyway, what a later command overrode, or what this
+  firmware rejected (the native SITL has no dynamic notch, the web version's build has).
+
+**In the web version** (§18) the same build is copied beside the page (`duels web`,
+`server.configurator.copy`), with one script more in its index.html
+(`web/src/configurator-socket.ts`): a stand-in for a WebSocket to the simulator's address,
+which asks the game's page for the flight controller's port and is handed a MessagePort
+straight to the worker. There the bytes go to the WebAssembly Betaflight's UART1
+(`web/src/sim/session.ts`'s `configurator`). A reboot ends the module's instance (its `exit`):
+the quad goes on with a new one booted on the eeprom as the old left it, the airframe where it
+was, the session still ready, and the link is dropped as a board's USB port is, the firmware's
+last words ("Rebooting", the configurator's cue to connect again) passed on first. A frame
+taken off the page says nothing down its port, so the page tells the worker it has gone, and a
+CLI left open is left as the bridge leaves it. The configurator lays itself out for a phone;
+the game's bar over it is its name and the way back.
+
+Tests: `tests/test_configurator.py` holds the bridge to a board that only echoes (bytes both
+ways, the subprotocol, another site's page refused, the CLI left); `tests/test_sitl_betaflight.py`
+reboots the real firmware through the configurator's port and arms it again in the same
+session; `tests/test_sitl_tune.py` saves a rate in the real firmware's CLI and follows it
+through a change of video system, a dump imported over it, and back to the game's settings. In
+the page, `web/test/sim-configurator.test.ts` does the same against the WebAssembly Betaflight
+(MSP, a reboot, a rate kept, typed in again, a dump imported, forgotten), and `web/test/configurator-socket.test.ts`
+holds the stand-in socket. `web/test/fixtures/tune.json` is the cases both tune modules agree
+on (`tests/test_tune.py`, `web/test/sim-tune.test.ts`).
 
 ## 7. Modes
 
@@ -755,7 +868,8 @@ Toolchain: bun builds and serves the bundle (`bun build`, with watch in dev). Ty
 **Flow.** The main menu is three columns, each opened by a pick in the one before: the scenario
 (Free Fly · Duel · Race), the location (Race: those with a course), the vehicle (Duel: an
 aircraft, for your turns as the pilot). Free Fly flies on the vehicle's pick; the pause menu's
-Vehicle tab switches it. Duel and Race draw their lobby under the vehicles: name, solo, host or
+Vehicle tab switches it (from the menu's Options the same tab makes the pick the column starts
+on). Duel and Race draw their lobby under the vehicles: name, solo, host or
 join, then the room code, peer status and ready. Esc steps back a column; the picks are kept for
 the next visit. Options and Exit sit in the top right corner; Exit asks once, then stops the
 server (`POST /api/quit`, as Ctrl-C would, so the session closes the firmware) and closes the
@@ -799,12 +913,14 @@ page, laid out again by size and by touch, not another one:
 A browser without Observables (§9: Safari, so every browser on an iPhone or iPad, and Firefox)
 is told so in place of the menu (`main.ts`).
 
-**Pause/Options (Esc)**, in tabs. Pausing stops the page's own world (the truck), not the
-firmware: the radio keeps flying the aircraft, as a lost link would otherwise trip its failsafe.
+**Pause/Options (Esc)**, in tabs, the same from the main menu (Options) as in a flight. Pausing
+stops the page's own world (the truck), not the firmware: the radio keeps flying the aircraft,
+as a lost link would otherwise trip its failsafe.
 
 | Tab | Holds |
 |---|---|
-| Vehicle | switch vehicle (respawns at start), reset |
+| Vehicle | which vehicle to fly: in flight, switch to it (respawns at start), reset; from the menu, the pick |
+| Firmware | that vehicle's flight controller: its firmware's own configurator, the player's settings kept from it, a tune imported from a dump of their own, the way back to the game's (§6.6) |
 | View | default view, chase distance, spotter position, FOV for the non-FPV views |
 | Video | analog/digital, VTX power, camera tilt override, OSD on/off |
 | Wind | speed, direction, turbulence level, gusts on/off, "gust now" |
@@ -983,10 +1099,11 @@ Each phase ends green on `scripts/check.sh` and is committed.
 The same game as a static page: no server, no install. `uv run duels web` builds it into
 `web/dist-web/` and serves it (from a folder, as GitHub Pages serves a repository's);
 `.github/workflows/pages.yml` publishes it to GitHub Pages on every push to `main`. It flies **Betaflight's 5" quad** and
-drives the truck, in **Free Fly, Race and Duel**. Not in it: ArduPilot and INAV (their SITLs
-are not built for the browser), so the ArduCopter quad and the Chupito; Shoot Down (its target
+**INAV's Chupito**, and drives the truck, in **Free Fly, Race and Duel**. Not in it: ArduPilot
+(its SITL is not built for the browser), so the ArduCopter quad; Shoot Down (its target
 flies itself, over MAVLink or on the server's switches, and takes hits); the dynamics overlay;
-QGroundControl; the radio read through Linux.
+QGroundControl; the radio read through Linux. Betaflight's configurator is in it (§6.6): the
+same build beside the page, linked to the worker's flight controller.
 
 ```
  Chrome, one page
@@ -1059,6 +1176,35 @@ version cannot, until the radio is read over WebHID (ROADMAP.md).
 **The map** is the free globe (Esri). The page is public, so it ships no key; a player may
 type their own Google Maps key into Options → Graphics, kept in that browser only, for Google's
 3D tiles in flight.
+
+**INAV** (the Chupito) is INAV 9.1.0's SITL target built by Emscripten as a target of its own,
+SITL_WEB (`scripts/inav-web.patch`: a toolchain "emscripten" beside INAV's "host", the pg and
+bus registries found by section name, the eeprom in memory), into a module of its own,
+`external/web/sim/inav.wasm`, with `web/wasm/inavweb.c` as its harness: a virtual clock run a
+10 µs quantum of the scheduler at a time, the UARTs as rings, and the simulator's link as one
+call (`inw_exchange`) that does what INAV's own `sim/xplane.c` does with an X-Plane packet:
+the same datarefs (computed in `sim/wing/xplane.ts` as `bridges/xplane.py` computes them), the
+same conversions and fake sensors, the attitude given by the simulator (SITL without
+`--useimu`), and the throttle and yokes back by the game's channel map. Its build makes its
+settings' tables with Ruby (INAV's `settings.rb`): installed, or the official Ruby image under
+podman or docker (`scripts/ruby-in-container`); with neither, `setup-web.sh` skips it and the
+page has no Chupito; the Pages workflow requires it. INAV 9.1's SITL scheduler sleeps between
+tasks with `usleep`, which spins for ever in WebAssembly: the patch leaves that out. `sim/inav-wing.ts` flies it as the server
+does INAV SITL against the wing (§6.1): a packet each way every 4 ms, the model a millisecond at
+a time between, in lockstep. The settings are typed in on UART1's CLI as the server types them
+(`firmware/inav.py`), and saved: INAV reboots, and its eeprom is kept. Telemetry is MSP2's, as
+`firmware/inav.py`'s `Msp`; the OSD is MSP DisplayPort on UART3. The wing's model,
+`sim/wing/`, is a port of `physics.wing` held to it by `webdata_wing`'s reference flight
+(`web/test/sim-wing.test.ts`: within 3e-12 m over 32 s under bun, whose maths library is
+glibc's; Chrome's is its own, so the last bits differ there). Its configurator is INAV's,
+built as a page from its Electron app's window (`scripts/setup-inav-configurator.sh`), with
+`web/src/inav-configurator-shim.ts` standing in for Electron: its TCP link to the simulator's
+host is the same MessagePort to the worker as Betaflight's; what the player saves there is kept
+as Betaflight's is (tune.ts reads INAV's dumps too). The Chupito's model is TBS's, by narenana's Nanawing
+(sim.narenana.com), published with TBS's permission (a contract only if the game goes
+commercial); `setup-web.sh` fetches it and the build copies it beside the page as the server
+serves it (`vendor/`). Options → Credits names it, with every other model, firmware, map and
+library the game uses (`web/src/ui/credits.ts`).
 
 **Licence.** `sim.wasm` contains Betaflight, so it is GPL-3.0, as is `bfweb.c`; publishing the
 page distributes it, and the source is cudaflight at the pinned commit with this repository's

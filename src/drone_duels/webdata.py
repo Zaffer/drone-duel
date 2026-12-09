@@ -6,17 +6,25 @@ same things.
 
     content.json            protocol.ContentMsg: the content the web version flies. Vehicles: the
                             ones whose firmware and physics run in the page (WEB_FIRMWARE,
-                            WEB_PHYSICS), so Betaflight's 5" quad and the truck. A location's
+                            WEB_PHYSICS), so Betaflight's 5" quad, the truck, and INAV's
+                            Chupito where INAV was built beside the page (scripts/setup-web.sh
+                            builds it where there is Ruby: sim/inav.wasm). A location's
                             ground left "auto" is looked up now (world.elevation): the page has
                             nobody to ask.
     config.json             protocol.ConfigMsg, with no map keys: the page is public, so a key in
                             it would be anyone's. The player may give their own (web/src/net/).
     sim.json                `sim_data`: per vehicle, what its simulator in the page needs: the
-                            firmware's CLI settings by video system, and the airframe as
+                            firmware's CLI settings by video system, and a quad's airframe as
                             SkyFlow-Dynamics packs it (the flat parameter vector of the JAX
                             backend the game's own physics runs, so the generated C in
-                            web/wasm/sfd.c flies the same numbers).
+                            web/wasm/sfd.c flies the same numbers). The wing's airframe is
+                            web/src/sim/wing/'s own port of physics.wing.airframe.
     osd/font/betaflight.png Betaflight's OSD font, as the server serves it.
+
+and, in the page's own folder, `configurator/betaflight/`: Betaflight's configurator
+(DESIGN.md §6.6), when it is built (scripts/setup-configurator.sh), as server.configurator
+copies it for a page with no server; and `configurator/inav/`, INAV's, when it is built
+(scripts/setup-inav-configurator.sh) and INAV is there to connect to.
 
 `duels web` writes it beside the page's web build (cli.py).
 
@@ -29,6 +37,9 @@ tests/test_web.py and scripts/check.sh hold it current, as the protocol's schema
                                        (physics.quad.model, on the JAX backend), which the page's
                                        model (web/src/sim/quad.ts, on the generated C) must fly
                                        the same.
+    web/test/fixtures/wing-flight.json `webdata_wing`: a flight of the game's wing model
+                                       (physics.wing, through the X-Plane bridge's datarefs),
+                                       which the page's (web/src/sim/wing/) must fly the same.
     web/wasm/sfd.c, sfd.h              SkyFlow-Dynamics' generated C backend, when the installed
                                        skyflow-dynamics has one (backends/c.py); until then they
                                        are kept as checked in, and tests/test_web.py holds them
@@ -40,10 +51,11 @@ from pathlib import Path
 from typing import Any
 
 from drone_duels import __version__
-from drone_duels.content.schema import Location, Vehicle
+from drone_duels.content.schema import FirmwareKind, Location, Vehicle
 from drone_duels.content.store import Content, load
 from drone_duels.firmware.betaflight import commands
 from drone_duels.firmware.inav import load_settings
+from drone_duels.server import configurator
 from drone_duels.server.protocol import ConfigMsg, ContentMsg, MapKeys, VideoSystem
 from drone_duels.session.base import settings_files
 from drone_duels.video.osd import BETAFLIGHT_FONT, mcm_png
@@ -51,10 +63,21 @@ from drone_duels.world.elevation import ground_elevation_m
 
 ROOT = Path(__file__).resolve().parents[2]
 FIRMWARE = ROOT / "firmware"
-WEB_FIRMWARE = ("betaflight", "none")
-"""The firmwares the page can run: Betaflight (WebAssembly), and none (the truck)."""
-WEB_PHYSICS = ("quad", "browser-truck")
+WEB_FIRMWARE = ("betaflight", "inav", "none")
+"""The firmwares the page can run: Betaflight and INAV (WebAssembly), and none (the truck)."""
+WEB_PHYSICS = ("quad", "wing", "browser-truck")
+VENDOR = "/vendor/"
+"""Where the game's server serves what it fetched (external/web/): the web version has the same
+files beside its page (web/scripts/build.ts), so the path is made the page's own."""
+INAV_MODULE = Path("sim") / "inav.wasm"
+"""INAV's module, in the page's folder where it was built: without it, no INAV vehicles."""
 VIDEO: tuple[VideoSystem, ...] = ("analog", "digital")
+CONFIGURATOR_SOCKET = "../../configurator-socket.js"
+INAV_CONFIGURATOR_SHIM = "../../inav-configurator-shim.js"
+"""The page's stand-in for Electron in INAV's configurator (web/scripts/build.ts builds it beside
+the page), from configurator/inav/."""
+"""The page's stand-in for the configurator's WebSocket (web/scripts/build.ts builds it beside
+the page), from configurator/betaflight/."""
 
 
 def flies_in_page(vehicle: Vehicle) -> bool:
@@ -69,10 +92,17 @@ def _grounded(location: Location) -> Location:
     return location.model_copy(update={"ground_alt_m": ground})
 
 
-def web_content(content: Content) -> ContentMsg:
+def web_content(content: Content, inav: bool = True) -> ContentMsg:
+    """`inav`: whether INAV's module is there to fly INAV's vehicles."""
     return ContentMsg(
         locations={k: _grounded(v) for k, v in content.locations.items()},
-        vehicles={k: v for k, v in content.vehicles.items() if flies_in_page(v)},
+        vehicles={
+            k: v.model_copy(update={"model": v.model.removeprefix("/")})
+            if v.model.startswith(VENDOR)
+            else v
+            for k, v in content.vehicles.items()
+            if flies_in_page(v) and (inav or v.firmware.kind != "inav")
+        },
         courses=content.courses,
         controllers=content.controllers,
         weapons=content.weapons,
@@ -81,7 +111,7 @@ def web_content(content: Content) -> ContentMsg:
 
 
 def settings(vehicle: Vehicle, video: VideoSystem) -> str:
-    """The vehicle's CLI settings for a video system, as Betaflight is given them: its files
+    """The vehicle's CLI settings for a video system, as its firmware is given them: its files
     and each one's video file after it, comments and blank lines gone."""
     files = settings_files(
         [FIRMWARE / name for name in vehicle.firmware.params], video
@@ -112,12 +142,13 @@ def sim_data(content: Content) -> dict[str, Any]:
     vehicles: dict[str, Any] = {}
     airframes: dict[str, Any] = {}
     for vehicle in content.vehicles.values():
-        if not flies_in_page(vehicle) or vehicle.firmware.kind != "betaflight":
+        if not flies_in_page(vehicle) or vehicle.firmware.kind == "none":
             continue
         name = vehicle.physics.airframe
         if name is None:
-            raise ValueError(f"vehicle {vehicle.id}: a quad needs physics.airframe")
-        airframes.setdefault(name, airframe_data(name))
+            raise ValueError(f"vehicle {vehicle.id}: it needs physics.airframe")
+        if vehicle.physics.kind == "quad":
+            airframes.setdefault(name, airframe_data(name))
         vehicles[vehicle.id] = {
             "airframe": name,
             "settings": {video: settings(vehicle, video) for video in VIDEO},
@@ -125,11 +156,26 @@ def sim_data(content: Content) -> dict[str, Any]:
     return {"vehicles": vehicles, "airframes": airframes}
 
 
-def write(out: Path, content: Content | None = None) -> None:
+def write(out: Path, content: Content | None = None, page: Path | None = None) -> None:
+    """`page`: the web version's own folder, which gets Betaflight's configurator too."""
     content = content or load()
     out.mkdir(parents=True, exist_ok=True)
-    (out / "content.json").write_text(web_content(content).model_dump_json())
-    config = ConfigMsg(map_keys=MapKeys(), qgc_port=0, version=__version__)
+    inav = page is not None and (page / INAV_MODULE).exists()
+    (out / "content.json").write_text(web_content(content, inav).model_dump_json())
+    built = page is not None and configurator.built()
+    if page is not None and built:
+        # Asked for by the same path as from the game's server.
+        configurator.copy(page / "configurator" / "betaflight", CONFIGURATOR_SOCKET)
+    configurators: list[FirmwareKind] = ["betaflight"] if built else []
+    if page is not None and inav and configurator.built(configurator.INAV):
+        configurator.copy_inav(page / "configurator" / "inav", INAV_CONFIGURATOR_SHIM)
+        configurators.append("inav")
+    config = ConfigMsg(
+        map_keys=MapKeys(),
+        qgc_port=0,
+        version=__version__,
+        configurators=configurators,
+    )
     (out / "config.json").write_text(config.model_dump_json())
     (out / "sim.json").write_text(json.dumps(sim_data(content)))
     font = mcm_png(BETAFLIGHT_FONT)
@@ -241,4 +287,7 @@ def generated(content: Content | None = None) -> dict[Path, str]:
         FIXTURES / "sim-flight.json": json.dumps(reference_flight()) + "\n",
     }
     out.update(sfd_sources() or {})
+    from drone_duels import webdata_wing
+
+    out.update(webdata_wing.generated())
     return out

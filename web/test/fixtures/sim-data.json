@@ -1,32 +1,6 @@
 {
   "content": {
     "locations": {
-      "area-xo": {
-        "id": "area-xo",
-        "name": "Ottawa: AreaXO",
-        "origin": [45.319821, -75.75863],
-        "ground_alt_m": 95.0,
-        "heading_deg": 180.0,
-        "pads": [
-          {
-            "at": [45.319821, -75.75863],
-            "heading_deg": 180.0
-          },
-          {
-            "at": [45.319821, -75.758502],
-            "heading_deg": 180.0
-          }
-        ],
-        "wind": {
-          "speed_ms": 2.0,
-          "from_deg": 270.0,
-          "turbulence": 1.0,
-          "eddy_scale": 1.0,
-          "gust_factor": 1.0,
-          "gust_every_s": 10.0
-        },
-        "blurb": "Open test ground south of Ottawa."
-      },
       "billy-bishop": {
         "id": "billy-bishop",
         "name": "Toronto: Billy Bishop Airport",
@@ -52,9 +26,142 @@
           "gust_every_s": 10.0
         },
         "blurb": "The island airport, the CN Tower and the harbour beside it."
+      },
+      "new-york": {
+        "id": "new-york",
+        "name": "New York: LaGuardia Airport",
+        "origin": [40.769656, -73.883723],
+        "ground_alt_m": 6.7,
+        "heading_deg": 32.1,
+        "pads": [
+          {
+            "at": [40.769656, -73.883723],
+            "heading_deg": 32.1
+          },
+          {
+            "at": [40.769704, -73.883824],
+            "heading_deg": 32.1
+          }
+        ],
+        "wind": {
+          "speed_ms": 4.0,
+          "from_deg": 300.0,
+          "turbulence": 1.0,
+          "eddy_scale": 1.0,
+          "gust_factor": 1.0,
+          "gust_every_s": 10.0
+        },
+        "blurb": "Runway 4 at LaGuardia, across the East River from Manhattan's skyline."
+      },
+      "san-francisco": {
+        "id": "san-francisco",
+        "name": "San Francisco: SFO",
+        "origin": [37.62849, -122.392808],
+        "ground_alt_m": 1.5,
+        "heading_deg": 117.9,
+        "pads": [
+          {
+            "at": [37.62849, -122.392808],
+            "heading_deg": 117.9
+          },
+          {
+            "at": [37.628569, -122.392755],
+            "heading_deg": 117.9
+          }
+        ],
+        "wind": {
+          "speed_ms": 5.0,
+          "from_deg": 290.0,
+          "turbulence": 1.0,
+          "eddy_scale": 1.0,
+          "gust_factor": 1.0,
+          "gust_every_s": 10.0
+        },
+        "blurb": "Runway 10L at San Francisco International, on the bay south of the city."
+      },
+      "shanghai": {
+        "id": "shanghai",
+        "name": "Shanghai: Hongqiao Airport",
+        "origin": [31.212661, 121.335034],
+        "ground_alt_m": 2.1,
+        "heading_deg": 176.8,
+        "pads": [
+          {
+            "at": [31.212661, 121.335034],
+            "heading_deg": 176.8
+          },
+          {
+            "at": [31.212666, 121.335139],
+            "heading_deg": 176.8
+          }
+        ],
+        "wind": {
+          "speed_ms": 3.0,
+          "from_deg": 120.0,
+          "turbulence": 1.0,
+          "eddy_scale": 1.0,
+          "gust_factor": 1.0,
+          "gust_every_s": 10.0
+        },
+        "blurb": "Runway 18L at Hongqiao, west of the city's centre."
+      },
+      "tokyo": {
+        "id": "tokyo",
+        "name": "Tokyo: Haneda Airport",
+        "origin": [35.567016, 139.776734],
+        "ground_alt_m": 10.7,
+        "heading_deg": 214.9,
+        "pads": [
+          {
+            "at": [35.567016, 139.776734],
+            "heading_deg": 214.9
+          },
+          {
+            "at": [35.566965, 139.776825],
+            "heading_deg": 214.9
+          }
+        ],
+        "wind": {
+          "speed_ms": 3.0,
+          "from_deg": 180.0,
+          "turbulence": 1.0,
+          "eddy_scale": 1.0,
+          "gust_factor": 1.0,
+          "gust_every_s": 10.0
+        },
+        "blurb": "Runway 22 at Haneda, on Tokyo Bay below the city."
       }
     },
     "vehicles": {
+      "chupito": {
+        "id": "chupito",
+        "name": "TBS Chupito (INAV)",
+        "kind": "fixedwing",
+        "firmware": {
+          "kind": "inav",
+          "params": ["inav/chupito.cli"]
+        },
+        "physics": {
+          "kind": "wing",
+          "airframe": "chupito"
+        },
+        "model": "vendor/chupito/chupito_v6.glb",
+        "camera": {
+          "tilt_deg": 20.0,
+          "hfov_deg": 120.0,
+          "offset_m": [0.22, 0.0, 0.0]
+        },
+        "launch": "hand",
+        "aux": {
+          "arm": 5,
+          "mode": 6,
+          "modes": ["ANGLE", "ACRO", "MANUAL"],
+          "launch": 8
+        },
+        "dynamics_overlay": true,
+        "blurb": "An 800 mm flying wing on INAV 9.1. Hand launched: throw it.",
+        "payload": null
+      },
       "quad5-betaflight": {
         "id": "quad5-betaflight",
         "name": "5\" FPV quad (Betaflight)",
@@ -110,60 +217,6 @@
       }
     },
     "courses": {
-      "areaxo-loop": {
-        "id": "areaxo-loop",
-        "name": "AreaXO loop",
-        "location": "area-xo",
-        "laps": 2,
-        "alt_ref": "agl",
-        "gate": {
-          "inside_m": [1.5, 1.5],
-          "outside_m": [2.7, 2.7],
-          "depth_m": 0.26
-        },
-        "gates": [
-          {
-            "at": [45.3195066, -75.75863],
-            "alt_m": 3.0,
-            "ypr_deg": [180.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3192207, -75.7584616],
-            "alt_m": 4.5,
-            "ypr_deg": [135.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3191023, -75.7580551],
-            "alt_m": 3.0,
-            "ypr_deg": [90.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3192207, -75.7576486],
-            "alt_m": 4.5,
-            "ypr_deg": [45.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3195066, -75.7574802],
-            "alt_m": 3.0,
-            "ypr_deg": [0.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3197924, -75.7576486],
-            "alt_m": 4.5,
-            "ypr_deg": [315.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3199108, -75.7580551],
-            "alt_m": 3.0,
-            "ypr_deg": [270.0, 0.0, 0.0]
-          },
-          {
-            "at": [45.3197924, -75.7584616],
-            "alt_m": 4.5,
-            "ypr_deg": [225.0, 0.0, 0.0]
-          }
-        ]
-      },
       "billy-bishop-apron": {
         "id": "billy-bishop-apron",
         "name": "Billy Bishop apron",
@@ -215,6 +268,222 @@
             "at": [43.6308116, -79.3894895],
             "alt_m": 5.5,
             "ypr_deg": [315.0, 0.0, 0.0]
+          }
+        ]
+      },
+      "new-york-loop": {
+        "id": "new-york-loop",
+        "name": "LaGuardia Airport loop",
+        "location": "new-york",
+        "laps": 2,
+        "alt_ref": "agl",
+        "gate": {
+          "inside_m": [1.5, 1.5],
+          "outside_m": [2.7, 2.7],
+          "depth_m": 0.26
+        },
+        "gates": [
+          {
+            "at": [40.7699231, -73.8835024],
+            "alt_m": 4.0,
+            "ypr_deg": [32.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7702285, -73.8834342],
+            "alt_m": 5.5,
+            "ypr_deg": [347.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.770481, -73.8836711],
+            "alt_m": 4.0,
+            "ypr_deg": [302.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7705326, -73.8840744],
+            "alt_m": 5.5,
+            "ypr_deg": [257.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7703532, -73.8844077],
+            "alt_m": 4.0,
+            "ypr_deg": [212.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7700478, -73.884476],
+            "alt_m": 5.5,
+            "ypr_deg": [167.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7697953, -73.884239],
+            "alt_m": 4.0,
+            "ypr_deg": [122.1, 0.0, 0.0]
+          },
+          {
+            "at": [40.7697437, -73.8838358],
+            "alt_m": 5.5,
+            "ypr_deg": [77.1, 0.0, 0.0]
+          }
+        ]
+      },
+      "san-francisco-loop": {
+        "id": "san-francisco-loop",
+        "name": "SFO loop",
+        "location": "san-francisco",
+        "laps": 2,
+        "alt_ref": "agl",
+        "gate": {
+          "inside_m": [1.5, 1.5],
+          "outside_m": [2.7, 2.7],
+          "depth_m": 0.26
+        },
+        "gates": [
+          {
+            "at": [37.6283422, -122.3924566],
+            "alt_m": 4.0,
+            "ypr_deg": [117.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6283131, -122.3920673],
+            "alt_m": 5.5,
+            "ypr_deg": [72.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6285105, -122.3917659],
+            "alt_m": 4.0,
+            "ypr_deg": [27.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6288189, -122.3917291],
+            "alt_m": 5.5,
+            "ypr_deg": [342.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6290575, -122.3919784],
+            "alt_m": 4.0,
+            "ypr_deg": [297.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6290867, -122.3923678],
+            "alt_m": 5.5,
+            "ypr_deg": [252.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6288892, -122.3926691],
+            "alt_m": 4.0,
+            "ypr_deg": [207.9, 0.0, 0.0]
+          },
+          {
+            "at": [37.6285809, -122.3927059],
+            "alt_m": 5.5,
+            "ypr_deg": [162.9, 0.0, 0.0]
+          }
+        ]
+      },
+      "shanghai-loop": {
+        "id": "shanghai-loop",
+        "name": "Hongqiao Airport loop",
+        "location": "shanghai",
+        "laps": 2,
+        "alt_ref": "agl",
+        "gate": {
+          "inside_m": [1.5, 1.5],
+          "outside_m": [2.7, 2.7],
+          "depth_m": 0.26
+        },
+        "gates": [
+          {
+            "at": [31.2123466, 121.3350548],
+            "alt_m": 4.0,
+            "ypr_deg": [176.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2120675, 121.3352119],
+            "alt_m": 5.5,
+            "ypr_deg": [131.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2119651, 121.3355537],
+            "alt_m": 4.0,
+            "ypr_deg": [86.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2120994, 121.33588],
+            "alt_m": 5.5,
+            "ypr_deg": [41.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2123918, 121.3359997],
+            "alt_m": 4.0,
+            "ypr_deg": [356.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2126709, 121.3358427],
+            "alt_m": 5.5,
+            "ypr_deg": [311.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2127732, 121.3355009],
+            "alt_m": 4.0,
+            "ypr_deg": [266.8, 0.0, 0.0]
+          },
+          {
+            "at": [31.2126389, 121.3351745],
+            "alt_m": 5.5,
+            "ypr_deg": [221.8, 0.0, 0.0]
+          }
+        ]
+      },
+      "tokyo-loop": {
+        "id": "tokyo-loop",
+        "name": "Haneda Airport loop",
+        "location": "tokyo",
+        "laps": 2,
+        "alt_ref": "agl",
+        "gate": {
+          "inside_m": [1.5, 1.5],
+          "outside_m": [2.7, 2.7],
+          "depth_m": 0.26
+        },
+        "gates": [
+          {
+            "at": [35.5667583, 139.7765131],
+            "alt_m": 4.0,
+            "ypr_deg": [214.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5664558, 139.7764313],
+            "alt_m": 5.5,
+            "ypr_deg": [169.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5661948, 139.7766365],
+            "alt_m": 4.0,
+            "ypr_deg": [124.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5661283, 139.7770084],
+            "alt_m": 5.5,
+            "ypr_deg": [79.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5662952, 139.7773291],
+            "alt_m": 4.0,
+            "ypr_deg": [34.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5665977, 139.7774109],
+            "alt_m": 5.5,
+            "ypr_deg": [349.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5668587, 139.7772058],
+            "alt_m": 4.0,
+            "ypr_deg": [304.9, 0.0, 0.0]
+          },
+          {
+            "at": [35.5669252, 139.7768339],
+            "alt_m": 5.5,
+            "ypr_deg": [259.9, 0.0, 0.0]
           }
         ]
       }
@@ -382,6 +651,13 @@
   },
   "sim": {
     "vehicles": {
+      "chupito": {
+        "airframe": "chupito",
+        "settings": {
+          "analog": "feature GPS\nset gps_provider = FAKE\nset acc_hardware = FAKE\nset baro_hardware = FAKE\nset mag_hardware = FAKE\nset pitot_hardware = VIRTUAL\nset receiver_type = SIM (SITL)\nset vbat_meter_type = FAKE\nset bat_cells = 4\nfeature FW_LAUNCH\nset platform_type = AIRPLANE\nmmix reset\nmmix 0 1.000 0.000 0.000 0.000\nsmix reset\nsmix 0 1 0 -80 0 -1\nsmix 1 1 1 -60 0 -1\nsmix 2 2 0 -80 0 -1\nsmix 3 2 1 60 0 -1\nset failsafe_procedure = RTH\nset small_angle = 180\nset airmode_type = STICK_CENTER_ONCE\nset nav_wp_radius = 1000\nset nav_wp_max_safe_distance = 500\nset nav_fw_soaring_motor_stop = ON\nset nav_rth_allow_landing = FS_ONLY\nset nav_rth_altitude = 12000\nset nav_rth_home_altitude = 6500\nset nav_fw_bank_angle = 45\nset nav_fw_manual_climb_rate = 500\nset nav_fw_climb_angle = 45\nset nav_fw_dive_angle = 30\nset nav_fw_loiter_radius = 15000\nset nav_fw_control_smoothness = 2\nset nav_fw_launch_max_angle = 180\nset nav_fw_launch_motor_delay = 0\nset nav_fw_launch_spinup_time = 250\nset nav_fw_launch_max_altitude = 15000\nset nav_fw_launch_climb_angle = 45\nset fw_p_pitch = 15\nset applied_defaults = 4\nset model_preview_type = 8\nset fw_i_pitch = 5\nset fw_d_pitch = 5\nset fw_ff_pitch = 70\nset fw_p_roll = 15\nset fw_i_roll = 3\nset fw_d_roll = 7\nset fw_p_yaw = 20\nset fw_i_yaw = 0\nset fw_ff_yaw = 100\nset max_angle_inclination_rll = 550\nset dterm_lpf_hz = 10\nset fw_turn_assist_pitch_gain = 0.300\nset nav_fw_pos_z_p = 35\nset nav_fw_pos_xy_p = 70\nset rc_expo = 30\nset rc_yaw_expo = 30\nset roll_rate = 18\nset pitch_rate = 12\nset yaw_rate = 4\nset manual_rc_expo = 60\nset throttle_idle = 5.000\nset nav_fw_cruise_thr = 1350\nset nav_fw_min_thr = 1100\nset nav_fw_launch_thr = 2000\naux 0 0 0 1700 2100\naux 1 1 1 900 1300\naux 2 12 1 1700 2100\naux 3 10 2 1700 2100\nserial 2 33554432 115200 115200 0 115200\nset osd_video_system = BF43COMPAT\nosd_layout 0 0 23 0 H\nosd_layout 0 1 12 0 H\nosd_layout 0 7 1 11 V\nosd_layout 0 8 12 3 H\nosd_layout 0 9 1 4 H\nosd_layout 0 11 1 2 V\nosd_layout 0 12 8 1 V\nosd_layout 0 13 17 1 V\nosd_layout 0 14 24 3 V\nosd_layout 0 15 23 2 V\nosd_layout 0 22 15 1 V\nosd_layout 0 23 23 1 V\nosd_layout 0 26 15 2 V\nosd_layout 0 28 23 12 H\nosd_layout 0 30 1 12 V\nosd_layout 0 32 1 1 V\nosd_layout 0 33 1 5 H\nosd_layout 0 35 8 2 V\nosd_layout 0 40 1 6 H\nosd_layout 0 87 8 11 V\nosd_layout 0 107 1 3 V\nosd_layout 0 109 24 11 V\nosd_layout 0 110 24 10 V\nosd_layout 0 111 24 8 V\nosd_layout 0 112 23 9 V\nosd_layout 0 125 1 7 H\nosd_layout 0 142 12 4 H\n",
+          "digital": "feature GPS\nset gps_provider = FAKE\nset acc_hardware = FAKE\nset baro_hardware = FAKE\nset mag_hardware = FAKE\nset pitot_hardware = VIRTUAL\nset receiver_type = SIM (SITL)\nset vbat_meter_type = FAKE\nset bat_cells = 4\nfeature FW_LAUNCH\nset platform_type = AIRPLANE\nmmix reset\nmmix 0 1.000 0.000 0.000 0.000\nsmix reset\nsmix 0 1 0 -80 0 -1\nsmix 1 1 1 -60 0 -1\nsmix 2 2 0 -80 0 -1\nsmix 3 2 1 60 0 -1\nset failsafe_procedure = RTH\nset small_angle = 180\nset airmode_type = STICK_CENTER_ONCE\nset nav_wp_radius = 1000\nset nav_wp_max_safe_distance = 500\nset nav_fw_soaring_motor_stop = ON\nset nav_rth_allow_landing = FS_ONLY\nset nav_rth_altitude = 12000\nset nav_rth_home_altitude = 6500\nset nav_fw_bank_angle = 45\nset nav_fw_manual_climb_rate = 500\nset nav_fw_climb_angle = 45\nset nav_fw_dive_angle = 30\nset nav_fw_loiter_radius = 15000\nset nav_fw_control_smoothness = 2\nset nav_fw_launch_max_angle = 180\nset nav_fw_launch_motor_delay = 0\nset nav_fw_launch_spinup_time = 250\nset nav_fw_launch_max_altitude = 15000\nset nav_fw_launch_climb_angle = 45\nset fw_p_pitch = 15\nset applied_defaults = 4\nset model_preview_type = 8\nset fw_i_pitch = 5\nset fw_d_pitch = 5\nset fw_ff_pitch = 70\nset fw_p_roll = 15\nset fw_i_roll = 3\nset fw_d_roll = 7\nset fw_p_yaw = 20\nset fw_i_yaw = 0\nset fw_ff_yaw = 100\nset max_angle_inclination_rll = 550\nset dterm_lpf_hz = 10\nset fw_turn_assist_pitch_gain = 0.300\nset nav_fw_pos_z_p = 35\nset nav_fw_pos_xy_p = 70\nset rc_expo = 30\nset rc_yaw_expo = 30\nset roll_rate = 18\nset pitch_rate = 12\nset yaw_rate = 4\nset manual_rc_expo = 60\nset throttle_idle = 5.000\nset nav_fw_cruise_thr = 1350\nset nav_fw_min_thr = 1100\nset nav_fw_launch_thr = 2000\naux 0 0 0 1700 2100\naux 1 1 1 900 1300\naux 2 12 1 1700 2100\naux 3 10 2 1700 2100\nserial 2 33554432 115200 115200 0 115200\nset osd_video_system = BFHDCOMPAT\nosd_layout 0 0 23 0 H\nosd_layout 0 1 10 12 H\nosd_layout 0 7 6 17 V\nosd_layout 0 8 31 0 H\nosd_layout 0 9 0 16 H\nosd_layout 0 11 6 2 V\nosd_layout 0 12 15 1 V\nosd_layout 0 13 32 1 V\nosd_layout 0 14 43 3 V\nosd_layout 0 15 42 2 V\nosd_layout 0 22 26 1 V\nosd_layout 0 23 42 1 V\nosd_layout 0 26 32 2 V\nosd_layout 0 28 39 9 H\nosd_layout 0 30 12 17 V\nosd_layout 0 32 6 1 V\nosd_layout 0 33 12 5 H\nosd_layout 0 35 15 2 V\nosd_layout 0 40 1 4 H\nosd_layout 0 87 6 18 V\nosd_layout 0 107 1 2 V\nosd_layout 0 109 41 17 V\nosd_layout 0 110 42 16 V\nosd_layout 0 111 42 14 V\nosd_layout 0 112 41 15 V\nosd_layout 0 125 47 2 H\nosd_layout 0 142 45 0 H\n"
+        }
+      },
       "quad5-betaflight": {
         "airframe": "racer5in",
         "settings": {

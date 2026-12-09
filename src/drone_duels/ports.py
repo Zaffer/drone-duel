@@ -100,11 +100,21 @@ class SlotPorts:
         return self.betaflight_sim_base + 4
 
     @property
+    def betaflight_config_tcp_base(self) -> int:
+        """TCP: --tcpbaseport while Betaflight types settings in or dumps them (--config): it
+        opens its UARTs then too, and the one that flies may be up."""
+        return 8760 + SLOT_STRIDE * self.slot
+
+    @property
     def betaflight_tcp_base(self) -> int:
-        """TCP, Betaflight's --tcpbaseport: UARTn on this + n. UART1 the CLI and MSP, UART2 MSP
-        (the ground station), UART3 MSP DisplayPort (the OSD, as to a DJI air unit), UART4
-        MAVLink (missions)."""
+        """TCP, Betaflight's --tcpbaseport: UARTn on this + n. UART1 the CLI and MSP (its
+        configurator's, as a board's USB port), UART2 MSP (the ground station), UART3 MSP
+        DisplayPort (the OSD, as to a DJI air unit), UART4 MAVLink (missions)."""
         return 7760 + SLOT_STRIDE * self.slot
+
+    @property
+    def betaflight_configurator(self) -> int:
+        return self.betaflight_tcp_base + 1
 
     @property
     def betaflight_msp(self) -> int:

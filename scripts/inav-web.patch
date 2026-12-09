@@ -1,0 +1,293 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 24a0fe8..3c38d6d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -12,7 +12,8 @@ set(TOOLS_DIR "${MAIN_DIR}/tools")
+ 
+ option(SITL "SITL build for host system" OFF)
+ 
+-set(TOOLCHAIN_OPTIONS none arm-none-eabi host)
++# emscripten: drone-duels' build of SITL for a web page (target SITL_WEB).
++set(TOOLCHAIN_OPTIONS none arm-none-eabi host emscripten)
+ if (SITL)
+     if (CMAKE_HOST_APPLE)
+         set(MACOSX TRUE)
+diff --git a/cmake/emscripten.cmake b/cmake/emscripten.cmake
+new file mode 100644
+index 0000000..39bbbd1
+--- /dev/null
++++ b/cmake/emscripten.cmake
+@@ -0,0 +1,29 @@
++# drone-duels: SITL built to WebAssembly by Emscripten, for a web page (the target SITL_WEB):
++# host.cmake's settings with Emscripten's tools. The firmware links as one relocatable object;
++# the page's module is linked from it outside this build.
++if(NOT CMAKE_CONFIGURATION_TYPES)
++    set(CMAKE_CONFIGURATION_TYPES Debug Release RelWithDebInfo)
++endif()
++if(CMAKE_BUILD_TYPE STREQUAL "")
++    set(CMAKE_BUILD_TYPE Release)
++endif()
++
++set(CMAKE_ASM_COMPILER "emcc" CACHE INTERNAL "asm compiler")
++set(CMAKE_C_COMPILER "emcc" CACHE INTERNAL "c compiler")
++set(CMAKE_CXX_COMPILER "em++" CACHE INTERNAL "c++ compiler")
++set(CMAKE_AR "emar" CACHE INTERNAL "archiver")
++set(CMAKE_RANLIB "emranlib" CACHE INTERNAL "ranlib")
++set(CMAKE_OBJCOPY "true" CACHE INTERNAL "objcopy tool")
++set(CMAKE_OBJDUMP "true" CACHE INTERNAL "objdump tool")
++set(CMAKE_SIZE "true" CACHE INTERNAL "size tool")
++
++set(CMAKE_BUILD_TYPE ${CMAKE_BUILD_TYPE} CACHE STRING "Build Type" FORCE)
++set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS ${CMAKE_CONFIGURATION_TYPES})
++
++set(debug_options "-O0 -g")
++set(release_options "-O2 -DNDEBUG")
++foreach(lang C CXX ASM)
++    set(CMAKE_${lang}_FLAGS_DEBUG ${debug_options} CACHE INTERNAL "${lang} flags debug")
++    set(CMAKE_${lang}_FLAGS_RELEASE ${release_options} CACHE INTERNAL "${lang} flags release")
++    set(CMAKE_${lang}_FLAGS_RELWITHDEBINFO ${release_options} CACHE INTERNAL "${lang} flags release")
++endforeach()
+diff --git a/cmake/main.cmake b/cmake/main.cmake
+index 1b98720..fa74a01 100644
+--- a/cmake/main.cmake
++++ b/cmake/main.cmake
+@@ -83,7 +83,7 @@ function(setup_executable exe name)
+     set_target_properties(${exe} PROPERTIES
+         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+     )
+-    if(IS_RELEASE_BUILD AND NOT (CMAKE_HOST_APPLE AND SITL))
++    if(IS_RELEASE_BUILD AND NOT (CMAKE_HOST_APPLE AND SITL) AND NOT TOOLCHAIN STREQUAL emscripten)
+         set_target_properties(${exe} PROPERTIES
+             INTERPROCEDURAL_OPTIMIZATION ON
+         )
+diff --git a/cmake/settings.cmake b/cmake/settings.cmake
+index 979b5e1..6345e7f 100644
+--- a/cmake/settings.cmake
++++ b/cmake/settings.cmake
+@@ -34,7 +34,7 @@ function(enable_settings exe name)
+         message(FATAL_ERROR "Could not find ruby")
+     endif()
+ 
+-    if(host STREQUAL TOOLCHAIN)
++    if(host STREQUAL TOOLCHAIN OR emscripten STREQUAL TOOLCHAIN)
+         set(USE_HOST_GCC "-g")
+     endif()
+     set(output ${dir}/${SETTINGS_GENERATED_H} ${dir}/${SETTINGS_GENERATED_C})
+diff --git a/cmake/sitl.cmake b/cmake/sitl.cmake
+index 1983175..9262703 100644
+--- a/cmake/sitl.cmake
++++ b/cmake/sitl.cmake
+@@ -34,6 +34,17 @@ set(SITL_LINK_OPTIONS
+     -Wl,-L${STM32_LINKER_DIR}
+ )
+ 
++# drone-duels' web build (TOOLCHAIN emscripten): no sockets, threads or files. The harness
++# (target/SITL_WEB/inavweb.c) is the clock, the UARTs, the eeprom and the simulator's link.
++if(TOOLCHAIN STREQUAL emscripten)
++    main_sources(SITL_SRC
++        config/config_streamer_file.c
++        target/SITL/sim/simHelper.c
++        target/SITL/sim/simHelper.h
++    )
++    set(SITL_LINK_OPTIONS -r)
++endif()
++
+ if(${CYGWIN})
+     set(SITL_LINK_OPTIONS ${SITL_LINK_OPTIONS} "-static-libgcc")
+ endif()
+@@ -44,7 +55,9 @@ set(SITL_LINK_LIBRARIS
+     -lc
+ )
+ 
+-if(NOT MACOSX)
++if(TOOLCHAIN STREQUAL emscripten)
++    set(SITL_LINK_LIBRARIS)
++elseif(NOT MACOSX)
+     set(SITL_LINK_LIBRARIS ${SITL_LINK_LIBRARIS} -lrt)
+ endif()
+ 
+@@ -64,7 +77,12 @@ if(ASAN)
+     list(APPEND SITL_LINK_OPTIONS -fsanitize=address)
+ endif()
+ 
+-if(NOT MACOSX)
++if(TOOLCHAIN STREQUAL emscripten)
++    set(SITL_COMPILE_OPTIONS ${SITL_COMPILE_OPTIONS}
++        -Wno-unknown-warning-option
++        -Wno-gnu-variable-sized-type-not-at-end
++    )
++elseif(NOT MACOSX)
+     set(SITL_COMPILE_OPTIONS ${SITL_COMPILE_OPTIONS}
+         -Wno-return-local-addr
+         -Wno-error=maybe-uninitialized
+@@ -91,7 +109,7 @@ function (target_sitl name)
+         set(CMAKE_C_STANDARD 17)
+     endif()
+ 
+-    if(NOT host STREQUAL TOOLCHAIN)
++    if(NOT host STREQUAL TOOLCHAIN AND NOT emscripten STREQUAL TOOLCHAIN)
+         return()
+     endif()
+ 
+@@ -141,7 +159,7 @@ function (target_sitl name)
+         message(FATAL_ERROR "linker script ${script_path} doesn't exist")
+     endif()
+     set_target_properties(${exe_target} PROPERTIES LINK_DEPENDS ${script_path})
+-    if(NOT MACOSX)
++    if(NOT MACOSX AND NOT TOOLCHAIN STREQUAL emscripten)
+         target_link_options(${exe_target} PRIVATE -T${script_path})
+     endif()
+ 
+diff --git a/src/main/config/config_streamer_file.c b/src/main/config/config_streamer_file.c
+index bce0f5b..fdeb323 100644
+--- a/src/main/config/config_streamer_file.c
++++ b/src/main/config/config_streamer_file.c
+@@ -44,6 +44,18 @@ bool configFileSetPath(char* path)
+     return true;
+ }
+ 
++#if defined(INAV_WEB)
++// drone-duels' web build: the eeprom is eepromData itself, in memory; the page keeps its
++// image (target/SITL_WEB/inavweb.c).
++void config_streamer_impl_unlock(void)
++{
++    streamerLocked = false;
++}
++
++void config_streamer_impl_lock(void)
++{
++}
++#else
+ void config_streamer_impl_unlock(void)
+ {
+     if (eepromFd != NULL) {
+@@ -93,6 +105,7 @@ void config_streamer_impl_lock(void)
+         fprintf(stderr, "[EEPROM] Unlock error\n");
+     }
+ }
++#endif
+ 
+ int config_streamer_impl_write_word(config_streamer_t *c, config_streamer_buffer_align_type_t *buffer)
+ {
+diff --git a/src/main/config/parameter_group.h b/src/main/config/parameter_group.h
+index 997bf03..cd4979f 100644
+--- a/src/main/config/parameter_group.h
++++ b/src/main/config/parameter_group.h
+@@ -69,6 +69,16 @@ extern const pgRegistry_t __pg_registry_end[] __asm("section$end$__DATA$__pg_reg
+ extern const uint8_t __pg_resetdata_start[] __asm("section$start$__DATA$__pg_resetdata");
+ extern const uint8_t __pg_resetdata_end[] __asm("section$end$__DATA$__pg_resetdata");
+ #define PG_RESETDATA_ATTRIBUTES __attribute__ ((section("__DATA,__pg_resetdata"), used, aligned(2)))
++#elif defined(__EMSCRIPTEN__)
++// drone-duels' web build: wasm-ld takes no linker script, but gives a section named as an
++// identifier __start_ and __stop_ symbols, and keeps what is marked `retain`.
++extern const pgRegistry_t __pg_registry_start[] __asm("__start_pg_registry");
++extern const pgRegistry_t __pg_registry_end[] __asm("__stop_pg_registry");
++#define PG_REGISTER_ATTRIBUTES __attribute__ ((section("pg_registry"), used, retain, aligned(4)))
++
++extern const uint8_t __pg_resetdata_start[] __asm("__start_pg_resetdata");
++extern const uint8_t __pg_resetdata_end[] __asm("__stop_pg_resetdata");
++#define PG_RESETDATA_ATTRIBUTES __attribute__ ((section("pg_resetdata"), used, retain, aligned(2)))
+ #else
+ extern const pgRegistry_t __pg_registry_start[];
+ extern const pgRegistry_t __pg_registry_end[];
+diff --git a/src/main/drivers/bus.h b/src/main/drivers/bus.h
+index 385fbd3..c6c7f4d 100644
+--- a/src/main/drivers/bus.h
++++ b/src/main/drivers/bus.h
+@@ -213,6 +213,12 @@ typedef struct busDevice_s {
+ extern const busDeviceDescriptor_t __busdev_registry_start[] __asm("section$start$__DATA$__busdev_registry");
+ extern const busDeviceDescriptor_t __busdev_registry_end[] __asm("section$end$__DATA$__busdev_registry");
+ #define BUSDEV_REGISTER_ATTRIBUTES __attribute__ ((section("__DATA,__busdev_registry"), used, aligned(4)))
++#elif defined(__EMSCRIPTEN__)
++// drone-duels' web build, as config/parameter_group.h's; weak, for a build with no devices
++// on a bus (then there is no such section, and the registry is empty).
++extern const busDeviceDescriptor_t __busdev_registry_start[] __asm("__start_busdev_registry") __attribute__((weak));
++extern const busDeviceDescriptor_t __busdev_registry_end[] __asm("__stop_busdev_registry") __attribute__((weak));
++#define BUSDEV_REGISTER_ATTRIBUTES __attribute__ ((section("busdev_registry"), used, retain, aligned(4)))
+ #else
+ extern const busDeviceDescriptor_t __busdev_registry_start[];
+ extern const busDeviceDescriptor_t __busdev_registry_end[];
+diff --git a/src/main/main.c b/src/main/main.c
+index c303602..1edd4a4 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -27,7 +27,7 @@
+ 
+ #include "scheduler/scheduler.h"
+ 
+-#if defined(SITL_BUILD)
++#if defined(SITL_BUILD) && !defined(INAV_WEB)
+ #include "target/SITL/serial_proxy.h"
+ #endif
+ 
+@@ -37,6 +37,9 @@ serialPort_t *loopbackPort;
+ #endif
+ 
+ 
++// drone-duels' web build: its harness (target/SITL_WEB/inavweb.c) runs init() and the
++// scheduler itself, on its own clock.
++#if !defined(INAV_WEB)
+ static void loopbackInit(void)
+ {
+ #ifdef SOFTSERIAL_LOOPBACK
+@@ -77,3 +80,4 @@ int main(void)
+         processLoopback();
+     }
+ }
++#endif
+diff --git a/src/main/scheduler/scheduler.c b/src/main/scheduler/scheduler.c
+index ad21c32..2e9d5c1 100755
+--- a/src/main/scheduler/scheduler.c
++++ b/src/main/scheduler/scheduler.c
+@@ -322,7 +322,9 @@ void FAST_CODE NOINLINE scheduler(void)
+         selectedTask->maxExecutionTime = MAX(selectedTask->maxExecutionTime, taskExecutionTime);
+     }
+ 
+-#if defined(SITL_BUILD)
++#if defined(SITL_BUILD) && !defined(INAV_WEB)
++    // (drone-duels' web build: its harness runs the scheduler on its own clock, and has no
++    // other time to sleep in.)
+     {
+         // Avoid busy-waiting and burning 100% CPU in SITL.  After executing the
+         // current task (or finding nothing to do), sleep until just before the
+diff --git a/src/main/target/SITL_WEB/CMakeLists.txt b/src/main/target/SITL_WEB/CMakeLists.txt
+new file mode 100644
+index 0000000..7690c46
+--- /dev/null
++++ b/src/main/target/SITL_WEB/CMakeLists.txt
+@@ -0,0 +1,4 @@
++# drone-duels: SITL for a web page, built by the emscripten toolchain only.
++if(TOOLCHAIN STREQUAL emscripten)
++    target_sitl(SITL_WEB)
++endif()
+diff --git a/src/main/target/SITL_WEB/config.c b/src/main/target/SITL_WEB/config.c
+new file mode 100644
+index 0000000..828d537
+--- /dev/null
++++ b/src/main/target/SITL_WEB/config.c
+@@ -0,0 +1,7 @@
++/*
++ * drone-duels: SITL for a web page. SITL's target configuration.
++ *
++ * This file is free software: you may copy, redistribute and/or modify it under the terms of
++ * the GNU General Public License Version 3, or (at your option) any later version.
++ */
++#include "../SITL/config.c"
+diff --git a/src/main/target/SITL_WEB/target.h b/src/main/target/SITL_WEB/target.h
+new file mode 100644
+index 0000000..661f5d7
+--- /dev/null
++++ b/src/main/target/SITL_WEB/target.h
+@@ -0,0 +1,12 @@
++/*
++ * drone-duels: SITL for a web page (WebAssembly). SITL's target, with the harness in
++ * inavweb.c in place of target/SITL/target.c, serial_tcp.c and sim/xplane.c.
++ *
++ * This file is free software: you may copy, redistribute and/or modify it under the terms of
++ * the GNU General Public License Version 3, or (at your option) any later version.
++ */
++#pragma once
++
++#include "../SITL/target.h"
++
++#define INAV_WEB

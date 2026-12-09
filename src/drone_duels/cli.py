@@ -133,7 +133,7 @@ def build_web() -> None:
         raise SystemExit(f"no simulator at {SIM_MODULE}: run scripts/setup-web.sh")
     print("building the web version...", flush=True)
     subprocess.run([b, "run", "build", "--web"], cwd=WEB, check=True)
-    webdata.write(WEB_DIST / "data")
+    webdata.write(WEB_DIST / "data", page=WEB_DIST)
     print(f"wrote {WEB_DIST.relative_to(ROOT)}")
 
 

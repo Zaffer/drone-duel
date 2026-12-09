@@ -150,9 +150,9 @@ def test_a_new_start_cancels_a_spawn_in_progress() -> None:
         events.wait_state("starting")
         time.sleep(0.1)
         FakeFirmware.behaviour = "ok"
-        s.command("start", "area-xo", "truck")
-        ready = events.wait_state("ready", timeout=30)  # area-xo may look its ground up online
-        assert ready["location"] == "area-xo"
+        s.command("start", "tokyo", "truck")
+        ready = events.wait_state("ready", timeout=30)
+        assert ready["location"] == "tokyo"
     finally:
         s.close()
 

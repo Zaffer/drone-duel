@@ -1,6 +1,8 @@
 # The web version (DESIGN.md §18) to GitHub Pages: the simulator built from source (Betaflight
-# and the quad's plant to WebAssembly, scripts/setup-web.sh), the page built for it and its data
-# written (`duels web --build-only`), and web/dist-web/ published.
+# and the quad's plant, and INAV, to WebAssembly: scripts/setup-web.sh, INAV's build with Ruby),
+# the page built for it and its data written (`duels web --build-only`), Betaflight's and INAV's
+# configurators built beside it (scripts/setup-configurator.sh, setup-inav-configurator.sh), and
+# web/dist-web/ published.
 #
 # On every push to main, and by hand (Actions, "Web version to GitHub Pages", Run workflow).
 # Pages must be set to deploy from GitHub Actions (Settings, Pages).
@@ -33,8 +35,17 @@ jobs:
         run: |
           uv sync
           cd web && bun install --frozen-lockfile
-      - name: The simulator (Betaflight and the plant, to WebAssembly)
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: The simulator (Betaflight and the plant, and INAV, to WebAssembly)
         run: scripts/setup-web.sh
+        env:
+          REQUIRE_INAV: "1"
+      - name: Betaflight's configurator
+        run: scripts/setup-configurator.sh
+      - name: INAV's configurator
+        run: scripts/setup-inav-configurator.sh
       - name: The web version
         run: uv run duels web --build-only
       - uses: actions/upload-pages-artifact@v3

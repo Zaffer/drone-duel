@@ -35,6 +35,9 @@ def checks() -> list[tuple[str, Callable[[], bool], str]]:
          "scripts/setup.sh"),
         ("OSD fonts", lambda: (EXTERNAL / "ardupilot/libraries/AP_OSD/fonts").is_dir()
          and (EXTERNAL / "web/betaflight/default.mcm").exists(), "scripts/setup.sh"),
+        ("Betaflight's configurator",
+         lambda: (EXTERNAL / "betaflight-configurator/src/dist/index.html").exists(),
+         "optional: scripts/setup-configurator.sh, for the configurator in the pause menu"),
         ("the web version's simulator", lambda: (EXTERNAL / "web/sim/sim.wasm").exists(),
          "optional: scripts/setup-web.sh, for `duels web`"),
         ("a map key", lambda: bool(map_keys().google_maps_api_key or map_keys().cesium_ion_token),

@@ -22,6 +22,7 @@ from typing import Any
 from drone_duels import ports
 from drone_duels.content.schema import Location, Vehicle, Wind
 from drone_duels.content.store import Content
+from drone_duels.firmware import tune
 from drone_duels.server.protocol import SessionState, VideoSystem
 from drone_duels.session.base import (
     LOGS,
@@ -145,6 +146,53 @@ class Session:
         if action in ("start", "switch", "stop"):
             self._cancel.set()  # overtake a spawn in progress
         self._commands.put(_Command(action, location, vehicle, pad, payload=payload, place=place))
+
+    def configurator_port(self) -> int | None:
+        """The TCP port the vehicle's firmware gives its configurator, while it is up."""
+        firmware = self._firmware
+        if firmware is None or self.state != "ready":
+            return None
+        return firmware.configurator_port()
+
+    def configurator_closed(self) -> None:
+        firmware = self._firmware
+        if firmware is not None:
+            firmware.configurator_closed()
+
+    def tune(self, action: str, vehicle: str, text: str = "") -> None:
+        """The player's own flight controller settings for a vehicle (firmware.tune): "get" says
+        what is kept (protocol.TuneData); "reset" forgets it, and "import" adds the tune in
+        `text`, a dump of the player's own (`tune.tuning`: the rest of it is left out). A
+        vehicle that is up starts again on what is kept then."""
+        firmware = self._firmware
+        mine = self.vehicle == vehicle
+        changed = False
+        if action == "reset":
+            if mine and firmware is not None:
+                firmware.forget_tune()
+            tune.save(vehicle, "")
+            changed = True
+        elif action == "import":
+            lines = tune.tuning(text)
+            if lines:
+                if mine and firmware is not None:
+                    firmware.forget_tune(keep_first=True)
+                tune.save(vehicle, tune.add(tune.load(vehicle), lines))
+                changed = True
+            said = f"took {len(lines)} commands of the dump's tune" if lines else "no tune in it"
+            self.events.publish(
+                {"ch": "log", "level": "info", "source": "session", "text": f"import: {said}"}
+            )
+        if changed and mine and self.state in ("starting", "ready", "failed"):
+            self.command("switch", vehicle=vehicle)
+        self.events.publish(
+            {
+                "ch": "tune",
+                "vehicle": vehicle,
+                "video": self.video,
+                "lines": tune.kept(tune.load(vehicle), self.video),
+            }
+        )
 
     def send_rc(self, us: Sequence[int]) -> None:
         """The pilot's channels, µs, from the server's radio (rc.pilot) or the page's."""

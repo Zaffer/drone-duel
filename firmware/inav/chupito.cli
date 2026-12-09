@@ -48,6 +48,13 @@ set nav_fw_launch_spinup_time = 250
 set nav_fw_launch_max_altitude = 15000
 set nav_fw_launch_climb_angle = 45
 set fw_p_pitch = 15
+
+# INAV Configurator's preset this is (4: an airplane without a tail): a controller whose
+# applied_defaults is 0 has the configurator ask for one on every connect.
+set applied_defaults = 4
+# Its mixer preset (8: a flying wing): what the configurator's Mixer tab and its 3D model show,
+# and without which it says the mixer is not configured. The mixer itself is mmix/smix above.
+set model_preview_type = 8
 set fw_i_pitch = 5
 set fw_d_pitch = 5
 set fw_ff_pitch = 70

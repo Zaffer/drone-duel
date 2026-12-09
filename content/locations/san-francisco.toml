@@ -1,0 +1,23 @@
+name = "San Francisco: SFO"
+blurb = "Runway 10L at San Francisco International, on the bay south of the city."
+# On runway 10L's centreline, 60 m in from its threshold (OurAirports' runways.csv), facing
+# down the runway; the ground is the threshold's surveyed elevation.
+origin = [37.628490, -122.392808]
+ground_alt_m = 1.5
+heading_deg = 117.9
+
+[[pads]]                    # player 1
+at = [37.628490, -122.392808]
+heading_deg = 117.9
+
+[[pads]]                    # player 2: 10 m to the left
+at = [37.628569, -122.392755]
+heading_deg = 117.9
+
+[wind]
+speed_ms = 5.0
+from_deg = 290.0
+turbulence = 1.0
+eddy_scale = 1.0
+gust_factor = 1.0
+gust_every_s = 10.0

@@ -1,7 +1,12 @@
-// The pause and options menu (Esc; DESIGN.md §11), in tabs: Vehicle, View, Video, Wind, Rifle,
-// Controls, Inputs, Graphics, Audio and Session. From the main menu (no flight) it holds only the
-// options; on foot (Shoot Down) not the Vehicle, View and Video tabs. The sim keeps running while
-// it is open: the firmware and physics are real time.
+// The pause and options menu (Esc; DESIGN.md §11), in tabs: Vehicle, Firmware, View, Video,
+// Wind, Rifle, Controls, Inputs, Graphics, Audio, Session and Credits; the same from the main menu (no
+// flight: Options) as in one. On foot (Shoot Down) not the Vehicle, Firmware, View and Video
+// tabs. The sim keeps running while it is open: the firmware and physics are real time.
+//
+// Vehicle is which one to fly: in flight, picking one switches to it; from the menu it is the
+// pick the menu's own column starts on. Firmware (DESIGN.md §6.6) is that vehicle's flight
+// controller: its firmware's own configurator (ui/configurator.ts), what of the player's
+// settings is kept from it, and the way back to the game's.
 
 import { effect } from "alien-signals";
 import { type Flight, sendWind } from "../flight.ts";
@@ -9,13 +14,35 @@ import { radio } from "../input/radio.ts";
 import { modeVehicles } from "../modes/registry.ts";
 import { ownMapKeys, saveOwnMapKeys } from "../net/api.ts";
 import { WEB } from "../net/target.ts";
-import { config, location, paused, perfOn, vehicleId, view, wind } from "../state/app.ts";
+import {
+  config,
+  content,
+  location,
+  paused,
+  perfOn,
+  vehicleId,
+  vehicle as vehicleNow,
+  view,
+  wind,
+} from "../state/app.ts";
 import { channels, controllerName, inputSource } from "../state/input.ts";
 import { type Prefs, prefs, updatePrefs, type ViewId } from "../state/prefs.ts";
 import { log, status } from "../state/session.ts";
 import { VIEW_NAMES, VIEW_ORDER } from "../views/rigs.ts";
 import { vehicleCard } from "./app.ts";
 import { calibrationWizard, forgetCalibration } from "./calibrate.ts";
+import {
+  askTune,
+  configuratorFor,
+  configuratorName,
+  FIRMWARE_NAMES,
+  importTune,
+  openConfigurator,
+  resetTune,
+  tune,
+  tuneIn,
+} from "./configurator.ts";
+import { creditsTab } from "./credits.ts";
 import { h } from "./h.ts";
 import { hotkeyTable, inputsTab, shooterKeys } from "./inputs.ts";
 
@@ -138,32 +165,251 @@ export function openPause(
     {
       id: "vehicle",
       name: "Vehicle",
-      flight: true,
       body: () => {
-        const all = modeVehicles();
+        // In flight, the mode's vehicles: picking one flies it. From the menu, every vehicle:
+        // the pick is the one the menu offers first, and the one Firmware sets up.
+        const all = flight ? modeVehicles() : Object.values(content()?.vehicles ?? {});
+        const cards = all.map((v) =>
+          vehicleCard(v, () => {
+            if (flight) {
+              flight.switchVehicle(v.id);
+              close();
+            } else {
+              vehicleId(v.id);
+              mark();
+            }
+          }),
+        );
+        const mark = () =>
+          cards.forEach((c, i) => c.classList.toggle("selected", all[i]!.id === vehicleId()));
+        mark();
         return h(
           "div",
           null,
           h("h4", null, "Vehicle"),
-          h("p", { class: "muted" }, "Switching starts the new vehicle back at the start."),
           h(
-            "div",
-            { class: "vehicle-list" },
-            all.map((v) => {
-              const c = vehicleCard(v, () => {
-                flight?.switchVehicle(v.id);
-                close();
-              });
-              c.classList.toggle("selected", v.id === vehicleId());
-              return c;
-            }),
+            "p",
+            { class: "muted" },
+            flight
+              ? "Switching starts the new vehicle back at the start."
+              : "The vehicle to fly. Its flight controller is set up under Firmware.",
           ),
+          h("div", { class: "vehicle-list" }, cards),
           h(
             "div",
             { class: "actions" },
-            h("button", { onclick: () => (flight?.reset(), close()) }, "Reset to the start"),
+            ...(flight
+              ? [h("button", { onclick: () => (flight.reset(), close()) }, "Reset to the start")]
+              : []),
+            ...(shown.some((t) => t.id === "firmware")
+              ? [h("button", { onclick: () => select(byId("firmware")) }, "Its firmware")]
+              : []),
           ),
         );
+      },
+    },
+    {
+      id: "firmware",
+      name: "Firmware",
+      body: () => {
+        // The vehicle picked (Vehicle); with none picked yet, the first there is something to
+        // set up for.
+        const all = Object.values(content()?.vehicles ?? {});
+        const picked =
+          vehicleNow() ??
+          all.find((v) => configuratorFor(v)) ??
+          all.find((v) => v.firmware.kind !== "none") ??
+          null;
+        const about = h("div");
+        const draw = () => {
+          if (!picked || picked.firmware.kind === "none") {
+            about.replaceChildren(
+              h(
+                "p",
+                { class: "muted" },
+                picked
+                  ? `${picked.name} has no flight controller: nothing to set up.`
+                  : "Nothing here has a flight controller.",
+              ),
+            );
+            return;
+          }
+          const v = picked;
+          const kind = configuratorFor(v);
+          const fw = v.firmware.kind;
+          const own = h("div");
+          // A dump from a quad of the player's own: only its tune is taken (sim/tune.ts).
+          const importer = h("div");
+          const importBox = () => {
+            const area = h("textarea", {
+              class: "tune-import num",
+              rows: 6,
+              spellcheck: false,
+              placeholder: "Paste the CLI's diff all or dump all here",
+            }) as HTMLTextAreaElement;
+            const found = h("span", { class: "muted" });
+            const take = h("button", { class: "primary" }, "Import") as HTMLButtonElement;
+            let lines: string[] = [];
+            const look = () => {
+              lines = tuneIn(area.value);
+              take.disabled = lines.length === 0;
+              found.textContent = !area.value.trim()
+                ? ""
+                : lines.length > 0
+                  ? `${lines.length} commands of a tune in it`
+                  : "No tune in it: no PID or rate profile, no filters";
+            };
+            area.addEventListener("input", look);
+            const file = h("input", { type: "file", accept: ".txt,.cli,text/plain" });
+            file.hidden = true;
+            file.addEventListener("change", () => {
+              void (file as HTMLInputElement).files?.[0]?.text().then((text) => {
+                area.value = text;
+                look();
+              });
+            });
+            take.addEventListener("click", () => {
+              importTune(v.id, lines);
+              if (flight) close();
+              else importer.replaceChildren(closedImport());
+            });
+            look();
+            return h(
+              "div",
+              null,
+              h(
+                "p",
+                { class: "muted" },
+                `From a quad of your own: only its tune is taken (each PID and rate profile, the gyro's filters). Its ports, receiver, modes and pins are left out: the game needs its own.${flight ? " The vehicle starts again at the start." : ""}`,
+              ),
+              area,
+              file,
+              h(
+                "div",
+                { class: "actions" },
+                take,
+                h("button", { onclick: () => file.click() }, "Load a file"),
+                h("button", { onclick: () => importer.replaceChildren(closedImport()) }, "Cancel"),
+                found,
+              ),
+            );
+          };
+          const closedImport = () =>
+            h(
+              "div",
+              { class: "actions" },
+              h(
+                "button",
+                { onclick: () => importer.replaceChildren(importBox()) },
+                "Import a dump…",
+              ),
+            );
+          importer.replaceChildren(closedImport());
+          about.replaceChildren(
+            opt(
+              "Vehicle",
+              v.name,
+              h("button", { onclick: () => select(byId("vehicle")) }, "Change"),
+            ),
+            opt("Flight controller", h("span", { class: "num" }, FIRMWARE_NAMES[fw])),
+            ...(kind
+              ? [
+                  h(
+                    "p",
+                    { class: "muted" },
+                    "Rates, PIDs, filters, modes, the OSD and the rest are set in the firmware's own configurator, connected to this flight controller as over USB. What you save there is kept as your own settings, on top of the game's.",
+                  ),
+                  h(
+                    "div",
+                    { class: "actions" },
+                    h(
+                      "button",
+                      {
+                        class: "primary",
+                        onclick: () => {
+                          close();
+                          openConfigurator(
+                            root,
+                            kind,
+                            flight
+                              ? {}
+                              : { bench: v.id, closed: () => openPause(root, null, "firmware") },
+                          );
+                        },
+                      },
+                      `Open ${configuratorName(kind)}`,
+                    ),
+                  ),
+                  h("h4", { style: "margin-top:18px" }, "Your own settings"),
+                  own,
+                  // A dump's tune is told by Betaflight's names (sim/tune.ts's `tuning`).
+                  ...(fw === "betaflight" ? [importer] : []),
+                ]
+              : [
+                  h(
+                    "p",
+                    { class: "muted" },
+                    fw === "ardupilot-copter"
+                      ? `ArduCopter is set up from a ground station: QGroundControl finds it on UDP ${config()?.qgc_port ?? 14550} while it flies (its parameters, and missions).`
+                      : fw === "betaflight"
+                        ? "Betaflight's configurator is not built here: scripts/setup-configurator.sh builds it."
+                        : fw === "inav"
+                          ? WEB
+                            ? "INAV's configurator is not built here: scripts/setup-inav-configurator.sh builds it."
+                            : "INAV's configurator is in the web version (uv run duels web)."
+                          : `${FIRMWARE_NAMES[fw]} has no configurator in the game yet.`,
+                  ),
+                ]),
+          );
+          if (!kind) return;
+          askTune(v.id);
+          drawOwn = () => {
+            const kept = tune()?.vehicle === v.id ? (tune()?.lines ?? []) : [];
+            if (kept.length === 0) {
+              own.replaceChildren(
+                h("p", { class: "muted" }, "None: the game's settings as they come."),
+              );
+              return;
+            }
+            let armed = false;
+            const back = h(
+              "button",
+              {
+                title: flight
+                  ? "Forget them; the vehicle starts again at the start"
+                  : "Forget them",
+                onclick: () => {
+                  if (!armed) {
+                    armed = true;
+                    back.textContent = `Click again to forget all ${kept.length}`;
+                    return;
+                  }
+                  resetTune(v.id);
+                  if (flight) close();
+                },
+              },
+              "Back to the game's settings",
+            );
+            own.replaceChildren(
+              h(
+                "p",
+                { class: "muted" },
+                "As the firmware's own commands, typed in after the game's settings whenever those change.",
+              ),
+              h(
+                "div",
+                { class: "tune-lines num" },
+                kept.map((line) => h("div", null, line)),
+              ),
+              h("div", { class: "actions" }, back),
+            );
+          };
+          drawOwn();
+        };
+        let drawOwn = () => {};
+        disposers.push(effect(() => (tune(), drawOwn())));
+        draw();
+        return h("div", null, h("h4", null, "Firmware"), about);
       },
     },
     {
@@ -566,7 +812,11 @@ export function openPause(
               () => radio.keyboard,
               (v) => (radio.keyboard = v),
             ),
-            h("span", { class: "muted" }, "W/S throttle, arrows, Q/E yaw, Enter arm, M mode"),
+            h(
+              "span",
+              { class: "muted" },
+              "W/S throttle, arrows, Q/E yaw, Enter arm, M mode. With a controller, beside it: its sticks fly, and Enter and M take its arm and mode switches over once pressed (a touch screen shows them as buttons), for a radio whose switch Chrome cannot read.",
+            ),
           ),
         );
       },
@@ -697,7 +947,6 @@ export function openPause(
     {
       id: "session",
       name: "Session",
-      flight: true,
       body: () =>
         h(
           "div",
@@ -752,6 +1001,7 @@ export function openPause(
           ),
         ),
     },
+    { id: "credits", name: "Credits", body: creditsTab },
   ];
 
   const onFoot = flight?.ownsView ?? false;
@@ -759,12 +1009,13 @@ export function openPause(
   const shown = tabs.filter(
     (t) =>
       (flight || !t.flight) &&
-      !(onFoot && ["vehicle", "view", "video"].includes(t.id)) &&
+      !(onFoot && ["vehicle", "firmware", "view", "video"].includes(t.id)) &&
       !(WEB && t.id === "rifle"),
   );
   let current = shown.find((t) => t.id === tab) ?? shown[0]!;
   const body = h("div", { class: "tab-body" });
   const buttons = shown.map((t) => h("button", { onclick: () => select(t) }, t.name));
+  const byId = (id: string): Tab => shown.find((t) => t.id === id)!;
   const select = (t: Tab) => {
     current = t;
     for (const d of disposers.splice(0)) d();

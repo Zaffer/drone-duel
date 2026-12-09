@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-time setup: the Python env, ArduPilot, INAV and Betaflight SITL, mavlink-router, bun and the
-# page.
+# One-time setup: the Python env, ArduPilot, INAV and Betaflight SITL, Betaflight's configurator,
+# mavlink-router, bun and the page.
 # QGroundControl is optional (WITH_QGC=1); nothing in the stack needs it.
 # Everything lands in external/ (git-ignored). Re-running skips finished steps.
 set -euo pipefail
@@ -62,6 +62,10 @@ if [ ! -x "$BUN" ]; then
     curl -fsSL https://bun.sh/install | bash
 fi
 (cd "$ROOT/web" && "$BUN" install --frozen-lockfile && "$BUN" run build)
+
+# Betaflight's configurator, shown in the page (DESIGN.md §6.6).
+"$ROOT/scripts/setup-configurator.sh"
+"$ROOT/scripts/setup-inav-configurator.sh"
 
 # Files the page serves from external/web/ (the server's /vendor/).
 WEB="$EXT/web"

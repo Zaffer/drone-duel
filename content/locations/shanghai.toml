@@ -1,0 +1,23 @@
+name = "Shanghai: Hongqiao Airport"
+blurb = "Runway 18L at Hongqiao, west of the city's centre."
+# On runway 18L's centreline, 60 m in from its threshold (OurAirports' runways.csv), facing
+# down the runway; the ground is the threshold's surveyed elevation.
+origin = [31.212661, 121.335034]
+ground_alt_m = 2.1
+heading_deg = 176.8
+
+[[pads]]                    # player 1
+at = [31.212661, 121.335034]
+heading_deg = 176.8
+
+[[pads]]                    # player 2: 10 m to the left
+at = [31.212666, 121.335139]
+heading_deg = 176.8
+
+[wind]
+speed_ms = 3.0
+from_deg = 120.0
+turbulence = 1.0
+eddy_scale = 1.0
+gust_factor = 1.0
+gust_every_s = 10.0

@@ -12,6 +12,7 @@ from test_sitl_quad import Radio, Recorder, wait_for
 
 from drone_duels.content.store import load
 from drone_duels.firmware.betaflight import BINARY, Betaflight
+from drone_duels.firmware.inav import MspLink
 from drone_duels.physics.core.rigidbody import to_euler
 from drone_duels.server.protocol import POSE_FIELDS, OsdMsg, TelemetryMsg
 from drone_duels.session.base import Events, Firmware, PhysicsProcess, SpawnContext
@@ -24,6 +25,7 @@ pytestmark = [
 ]
 
 SLOT = 4
+MSP_REBOOT = 68
 ALT, QW = POSE_FIELDS.index("alt"), POSE_FIELDS.index("qw")
 LAT, LON = POSE_FIELDS.index("lat"), POSE_FIELDS.index("lon")
 
@@ -193,6 +195,40 @@ def test_another_video_system_respawns_with_its_grid(flight: Flight) -> None:
         session.set_video("analog")
     wait_for("ready on analog", lambda: session.state == "ready" and len(made) == 3, 60)
     wait_for("the analog grid", lambda: grid() == (30, 13), 10)
+
+
+def test_a_reboot_from_its_configurator_brings_it_back(flight: Flight) -> None:
+    """Its configurator's Save and Reboot (MSP_REBOOT, on the port the server bridges the page
+    to): SITL exits, is started again on its eeprom, and flies on in the same session."""
+    session, events, made = flight
+    firmware = made[-1]
+    assert isinstance(firmware, Betaflight) and firmware.proc is not None
+    port = session.configurator_port()
+    assert port is not None and port == firmware.ctx.ports.betaflight_configurator
+    before, spawned = firmware.proc, len(made)
+    link = MspLink(port)
+    try:
+        link.request(MSP_REBOOT)
+    except OSError:
+        pass  # gone before it answered
+    finally:
+        link.close()
+    wait_for("SITL gone", lambda: before.poll() is not None, 5)
+    assert before.returncode == 0
+    wait_for("started again", lambda: firmware.proc is not before and firmware.alive(), 5)
+    seen = len(events.of("telemetry"))
+    wait_for("its telemetry again", lambda: len(events.of("telemetry")) > seen + 5, 20)
+    with Radio(session) as radio:
+        radio.set(mode=1500)
+        deadline = time.monotonic() + 30
+        while blocked := telemetry(events).blockers:
+            assert time.monotonic() < deadline, f"not ready to arm: {blocked}"
+            time.sleep(0.1)
+        radio.set(arm=2000)
+        wait_for("armed", lambda: telemetry(events).armed, 10)
+        radio.set(arm=1000)
+        wait_for("disarmed", lambda: not telemetry(events).armed, 5)
+    assert session.state == "ready" and len(made) == spawned
 
 
 def hover_at(session: Session, events: Recorder, h: float) -> None:

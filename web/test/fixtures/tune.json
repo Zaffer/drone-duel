@@ -1,0 +1,141 @@
+{
+  "about": "Cases for drone_duels.firmware.tune and web/src/sim/tune.ts, which must agree: `changes` of two dumps, the kept file's text by video system, and the tune taken from a dump of the player's own. Written by hand.",
+  "changes": [
+    {
+      "name": "nothing changed",
+      "baseline": "# version\nfeature -GPS\nfeature OSD\nset a = 1\nprofile 0\nset p = 1\nprofile 0\nsave\n",
+      "dump": "# version\nfeature -GPS\nfeature OSD\nset a = 1\nprofile 0\nset p = 1\nprofile 0\nsave\n",
+      "changes": []
+    },
+    {
+      "name": "a master setting, either way from the firmware's default",
+      "baseline": "set a = 1\nset b = 2\naux 0 0 0 1700 2100 0 0\n",
+      "dump": "dump all\n\n# master\nset a   = 1\nset b = 0\naux 0 0 1 1700 2100 0 0\n# \n",
+      "changes": ["set b = 0", "aux 0 0 1 1700 2100 0 0"]
+    },
+    {
+      "name": "switches, by what they end up as",
+      "baseline": "feature -GPS\nfeature -OSD\nfeature -AIRMODE\nfeature GPS\nfeature OSD\nbeeper -ARMING\n",
+      "dump": "feature -GPS\nfeature -OSD\nfeature -AIRMODE\nfeature OSD\nfeature AIRMODE\nbeeper ARMING\n",
+      "changes": ["feature -GPS", "feature AIRMODE", "beeper ARMING"]
+    },
+    {
+      "name": "a profile's setting comes after the command that selects it, and the selection is put back",
+      "baseline": "set a = 1\nprofile 0\nset p = 1\nprofile 1\nset p = 1\nprofile 0\nrateprofile 0\nset r = 5\nrateprofile 1\nset r = 5\nrateprofile 0\nsave\n",
+      "dump": "set a = 1\nprofile 0\nset p = 1\nprofile 1\nset p = 3\nprofile 0\nrateprofile 0\nset r = 7\nrateprofile 1\nset r = 5\nrateprofile 0\nsave\n",
+      "changes": [
+        "profile 1",
+        "set p = 3",
+        "rateprofile 0",
+        "set r = 7",
+        "profile 0",
+        "rateprofile 0"
+      ]
+    },
+    {
+      "name": "another profile selected, nothing else",
+      "baseline": "profile 0\nset p = 1\nprofile 1\nset p = 1\nprofile 0\n",
+      "dump": "profile 0\nset p = 1\nprofile 1\nset p = 1\nprofile 1\n",
+      "changes": ["profile 1"]
+    },
+    {
+      "name": "what is not a setting is left out: prompts, SITL's prints, the batch, the board",
+      "baseline": "",
+      "dump": "[SITL] start\n# set a = 1\nbatch start\nboard_name SITL\nmcu_id 0001\nsignature \ndefaults nosave\nset a = 1\nbatch end\nsave\n",
+      "changes": ["set a = 1"]
+    }
+  ],
+  "kept": [
+    {
+      "name": "the OSD's settings go under their video system",
+      "text": "",
+      "video": "analog",
+      "changed": [
+        "feature AIRMODE",
+        "set osd_vbat_pos = 2401",
+        "set roll_srate = 80",
+        "set vcd_video_system = PAL"
+      ],
+      "after": "feature AIRMODE\nset roll_srate = 80\n# video: analog\nset osd_vbat_pos = 2401\nset vcd_video_system = PAL\n",
+      "lines": {
+        "analog": [
+          "feature AIRMODE",
+          "set roll_srate = 80",
+          "set osd_vbat_pos = 2401",
+          "set vcd_video_system = PAL"
+        ],
+        "digital": ["feature AIRMODE", "set roll_srate = 80"]
+      }
+    },
+    {
+      "name": "another video system's stay; the vehicle's are replaced",
+      "text": "set roll_srate = 80\n# video: analog\nset osd_vbat_pos = 2401\n",
+      "video": "digital",
+      "changed": ["set roll_srate = 90", "set osd_vbat_pos = 3500"],
+      "after": "set roll_srate = 90\n# video: analog\nset osd_vbat_pos = 2401\n# video: digital\nset osd_vbat_pos = 3500\n",
+      "lines": {
+        "analog": ["set roll_srate = 90", "set osd_vbat_pos = 2401"],
+        "digital": ["set roll_srate = 90", "set osd_vbat_pos = 3500"]
+      }
+    },
+    {
+      "name": "nothing left is no text",
+      "text": "set roll_srate = 80\n",
+      "video": "analog",
+      "changed": [],
+      "after": "",
+      "lines": {
+        "analog": [],
+        "digital": []
+      }
+    }
+  ],
+  "tuning": [
+    {
+      "name": "a diff all from a quad: its profiles and filters, not its ports, modes, features or pins",
+      "dump": "# diff all\n\n# version\n# Betaflight / STM32F7X2 (S7X2) 4.5.1\n\n# start the command batch\nbatch start\n\n# reset configuration to default settings\ndefaults nosave\n\nboard_name SPEEDYBEEF7V3\nmanufacturer_id SPBE\nmcu_id 0001\nsignature \n\n# resources\nresource MOTOR 1 B06\n\n# feature\nfeature -RX_PARALLEL_PWM\nfeature RX_SERIAL\n\n# serial\nserial 1 64 115200 57600 0 115200\n\n# aux\naux 0 0 0 1700 2100 0 0\n\n# master\nset gyro_lpf1_static_hz = 0\nset dyn_notch_count = 1\nset serialrx_provider = CRSF\nset motor_pwm_protocol = DSHOT600\nset osd_vbat_pos = 2401\nset rc_smoothing_auto_factor = 45\n\nprofile 0\n\n# profile 0\nset p_pitch = 52\nset d_roll = 38\n\nprofile 1\n\nprofile 2\n\n# profile 2\nset p_pitch = 60\n\n# restore original profile selection\nprofile 2\n\nrateprofile 0\n\n# rateprofile 0\nset roll_srate = 80\n\nrateprofile 1\n\n# restore original rateprofile selection\nrateprofile 0\n\n# save configuration\nsave\n# ",
+      "tuning": [
+        "set gyro_lpf1_static_hz = 0",
+        "set dyn_notch_count = 1",
+        "set rc_smoothing_auto_factor = 45",
+        "profile 0",
+        "set p_pitch = 52",
+        "set d_roll = 38",
+        "profile 2",
+        "set p_pitch = 60",
+        "rateprofile 0",
+        "set roll_srate = 80",
+        "profile 2",
+        "rateprofile 0"
+      ]
+    },
+    {
+      "name": "what it gives reads as itself",
+      "dump": "set dyn_notch_count = 1\nprofile 0\nset p_pitch = 52\nprofile 2\nset p_pitch = 60\nrateprofile 0\nset roll_srate = 80\nprofile 2\nrateprofile 0\n",
+      "tuning": [
+        "set dyn_notch_count = 1",
+        "profile 0",
+        "set p_pitch = 52",
+        "profile 2",
+        "set p_pitch = 60",
+        "rateprofile 0",
+        "set roll_srate = 80",
+        "profile 2",
+        "rateprofile 0"
+      ]
+    },
+    {
+      "name": "no tune in it: nothing",
+      "dump": "hello\nserial 1 64 115200 57600 0 115200\nset serialrx_provider = CRSF\nbattery_profile 0\nset vbat_max_cell_voltage = 430\n",
+      "tuning": []
+    }
+  ],
+  "added": [
+    {
+      "name": "after the vehicle's own, a video system's left where it is",
+      "text": "set roll_srate = 80\n# video: analog\nset osd_vbat_pos = 2401\n",
+      "lines": ["rateprofile 0", "set roll_srate = 90", "rateprofile 0"],
+      "after": "set roll_srate = 80\nrateprofile 0\nset roll_srate = 90\nrateprofile 0\n# video: analog\nset osd_vbat_pos = 2401\n"
+    }
+  ]
+}

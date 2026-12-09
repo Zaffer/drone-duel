@@ -127,7 +127,7 @@ def shooter(page: Page) -> dict[str, float]:
 
 
 def shoot(page: Page, fails: list[str]) -> None:
-    menu(page, "Shoot Down", "AreaXO", "FPV quad")
+    menu(page, "Shoot Down", "Tokyo", "FPV quad")
     for _ in range(240):
         text = page.evaluate("() => document.querySelector('.shoot-hud')?.innerText ?? ''")
         if "hovering" in text:
@@ -194,7 +194,7 @@ def shoot(page: Page, fails: list[str]) -> None:
 
 
 def truck(page: Page, fails: list[str]) -> None:
-    menu(page, "Free Fly", "AreaXO", "Military truck")
+    menu(page, "Free Fly", "Tokyo", "Military truck")
     for _ in range(120):
         if page.evaluate("() => !!document.querySelector('.hud')") and not page.evaluate(
             "() => document.body.innerText.includes('Loading the ground')"

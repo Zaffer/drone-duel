@@ -1,6 +1,9 @@
 // The pilot's controller (DESIGN.md §12): a drone radio through Chrome's Gamepad API, or the same
 // radio read by the server through Linux (when Chrome cannot see all its axes), or a standard
 // gamepad, or, with none of those, a touch screen's sticks (input/touch.ts) or the keyboard.
+// Keyboard flying on (Options → Controls), the keyboard flies alone when there is no controller,
+// and beside one when there is: the controller's sticks, the keyboard's switches (mapping.ts's
+// `withKeyboard`), so a radio whose arm switch Chrome cannot read still arms.
 // Sampled at RATE_HZ; `samples()` is that stream, and the `channels`
 // signal (state/input.ts) its latest value for the UI.
 //
@@ -16,17 +19,20 @@
 import { effect } from "alien-signals";
 import { link } from "../net/server.ts";
 import { content, vehicle } from "../state/app.ts";
-import { channels, controllerName, inputSource, touchScreen } from "../state/input.ts";
-import { prefs } from "../state/prefs.ts";
+import { channels, controllerName, inputSource, keysBeside, touchScreen } from "../state/input.ts";
+import { prefs, updatePrefs } from "../state/prefs.ts";
 import { Controls, input } from "./actions.ts";
 import {
   gamepadChannels,
   type KeyState,
+  type KeySwitches,
   keyboardChannels,
   profileFor,
   startMode,
+  switchPos,
   toChannels,
   touchChannels,
+  withKeyboard,
 } from "./mapping.ts";
 import { touch, watchTouch } from "./touch.ts";
 
@@ -42,8 +48,11 @@ export interface RawController {
 
 /** The keyboard's switches when it flies (the Inputs tab lists them with the sticks). */
 const KEYBOARD_SWITCHES = {
-  arm: { does: "Arm or disarm (flying by the keyboard)", codes: ["Enter"] },
-  mode: { does: "The next flight mode (flying by the keyboard)", codes: ["KeyM"] },
+  arm: { does: "Arm or disarm (flying by the keyboard, or Keyboard flying on)", codes: ["Enter"] },
+  mode: {
+    does: "The next flight mode (flying by the keyboard, or Keyboard flying on)",
+    codes: ["KeyM"],
+  },
 };
 
 class Radio extends EventTarget {
@@ -54,10 +63,18 @@ class Radio extends EventTarget {
   private serverFlies = false;
   private keyState: KeyState = { throttle: -1, armed: false, modePos: 0 };
   private padArm = { armed: false, modePos: 0, a: false, x: false };
+  /** The keyboard's switches beside a controller (Keyboard flying on). */
+  private keySwitches: KeySwitches = { armed: false, modePos: 0, arm: false, mode: false };
   private timer: ReturnType<typeof setInterval> | undefined;
   private last = performance.now();
-  /** Fly by the keyboard even with a controller plugged in (Options → Controls). */
-  keyboard = false;
+  /** Keyboard flying (Options → Controls, kept in the prefs): the keyboard flies alone with no
+   * controller, and beside one with one, even on a touch screen. */
+  get keyboard(): boolean {
+    return prefs().controls.keyboard;
+  }
+  set keyboard(on: boolean) {
+    updatePrefs((p) => ({ ...p, controls: { ...p.controls, keyboard: on } }));
+  }
   /** The player is on foot (Shoot Down): the server's radio must not fly the vehicle, which is
    * the target, flying itself (an arm switch moved would disarm it). */
   onFoot = false;
@@ -75,9 +92,11 @@ class Radio extends EventTarget {
     new Controls(KEYBOARD_SWITCHES)
       .on("arm", () => {
         if (inputSource() === "keyboard") this.keyState.armed = !this.keyState.armed;
+        else if (keysBeside()) this.toggleArm();
       })
       .on("mode", () => {
         if (inputSource() === "keyboard") this.keyState.modePos = (this.keyState.modePos + 1) % 3;
+        else if (keysBeside()) this.stepMode();
       });
     watchTouch();
     // A thumb's move goes to the firmware as it is heard, not at the next tick of the timer.
@@ -90,6 +109,9 @@ class Radio extends EventTarget {
       const pos = startMode(vehicle()?.aux?.modes ?? []);
       this.keyState.modePos = pos;
       this.padArm.modePos = pos;
+      // Each vehicle starts with the controller's own switches until a key takes one over.
+      this.keySwitches = { armed: false, modePos: pos, arm: false, mode: false };
+      this.onSwitches?.();
     });
     this.timer = setInterval(() => this.sample(), 1000 / RATE_HZ);
   }
@@ -97,6 +119,43 @@ class Radio extends EventTarget {
   stop(): void {
     touch.onInput = null;
     clearInterval(this.timer);
+  }
+
+  /** The keyboard's switches beside a controller, as they stand (the touch screen's Arm and mode
+   * buttons show them). */
+  get switches(): Readonly<KeySwitches> {
+    return this.keySwitches;
+  }
+
+  /** Called when `switches` change (ui/sticks.ts draws its buttons again). */
+  onSwitches: (() => void) | null = null;
+
+  /** Enter beside a controller, or the touch screen's Arm then: takes the arm switch over. */
+  toggleArm(): void {
+    const s = this.keySwitches;
+    // Taken over, it flips the arm switch from where the controller's stood.
+    s.armed = s.arm ? !s.armed : (this.latest[4] ?? -1) <= 0;
+    s.arm = true;
+    this.onSwitches?.();
+  }
+
+  /** Before the vehicle is put back at the start: the keyboard's arm switch, if it has taken
+   * over, goes to disarmed (as touch.rest() does for the sticks on the glass). */
+  rest(): void {
+    if (!this.keySwitches.arm) return;
+    this.keySwitches.armed = false;
+    this.onSwitches?.();
+  }
+
+  /** M beside a controller, or the touch screen's mode button then: takes the mode switch over,
+   * stepping on from where the controller's stood. */
+  stepMode(): void {
+    const s = this.keySwitches;
+    const ch = this.latest[5];
+    const from = s.mode || ch === undefined ? s.modePos : switchPos(ch);
+    s.modePos = (from + 1) % 3;
+    s.mode = true;
+    this.onSwitches?.();
   }
 
   /** The keys held now (the truck reads them too). */
@@ -141,19 +200,22 @@ class Radio extends EventTarget {
     this.last = now;
     const raw = this.pick();
     this.raw = raw;
+    // Keyboard flying on, the page flies the server's radio too, with the keyboard beside it.
     const serverFlies = !this.keyboard && !this.onFoot && raw?.source === "server";
     if (serverFlies !== this.serverFlies) {
       this.serverFlies = serverFlies;
       link.send({ ch: "radio_source", on: true, fly: serverFlies });
     }
     let out: number[];
+    const beside = this.keyboard && !!raw;
+    if (beside !== keysBeside()) keysBeside(beside);
     if (!this.keyboard && !raw && touchScreen()) {
       // No controller, on a touch screen: the sticks on the glass.
       out = touchChannels(touch);
       if (inputSource() !== "touch") inputSource("touch");
       if (controllerName() !== "Touch sticks") controllerName("Touch sticks");
-    } else if (this.keyboard || !raw) {
-      // The keyboard: chosen in Controls, or the only controller there is.
+    } else if (!raw) {
+      // The keyboard: the only controller there is.
       out = keyboardChannels(input.codes, this.keyState, dt);
       if (inputSource() !== "keyboard") inputSource("keyboard");
       if (controllerName() !== "Keyboard") controllerName("Keyboard");
@@ -180,6 +242,8 @@ class Radio extends EventTarget {
       if (controllerName() !== raw.id) controllerName(raw.id);
       if (inputSource() !== "gamepad") inputSource("gamepad");
     }
+    // Keyboard flying on with a controller: the keyboard beside it.
+    if (beside) out = withKeyboard(out, input.codes, this.keySwitches);
     this.latest = out;
     this.dispatchEvent(new CustomEvent("sample", { detail: out }));
   }

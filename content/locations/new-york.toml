@@ -1,0 +1,23 @@
+name = "New York: LaGuardia Airport"
+blurb = "Runway 4 at LaGuardia, across the East River from Manhattan's skyline."
+# On runway 04's centreline, 60 m in from its threshold (OurAirports' runways.csv), facing
+# down the runway; the ground is the threshold's surveyed elevation.
+origin = [40.769656, -73.883723]
+ground_alt_m = 6.7
+heading_deg = 32.1
+
+[[pads]]                    # player 1
+at = [40.769656, -73.883723]
+heading_deg = 32.1
+
+[[pads]]                    # player 2: 10 m to the left
+at = [40.769704, -73.883824]
+heading_deg = 32.1
+
+[wind]
+speed_ms = 4.0
+from_deg = 300.0
+turbulence = 1.0
+eddy_scale = 1.0
+gust_factor = 1.0
+gust_every_s = 10.0

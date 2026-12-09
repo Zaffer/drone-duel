@@ -9,7 +9,7 @@ from drone_duels.content.store import CONTENT, ContentError, load
 
 def test_the_shipped_content_loads() -> None:
     c = load()
-    assert {"billy-bishop", "area-xo"} <= set(c.locations)
+    assert {"billy-bishop", "new-york", "san-francisco", "tokyo", "shanghai"} <= set(c.locations)
     assert {"quad5", "quad5-betaflight", "chupito", "truck"} <= set(c.vehicles)
     assert c.vehicles["quad5"].firmware.kind == "ardupilot-copter"
     assert c.vehicles["quad5-betaflight"].firmware.kind == "betaflight"
@@ -37,8 +37,8 @@ def test_an_unknown_key_names_the_file_and_key(tmp_path: Path) -> None:
 
 def test_a_missing_reference_is_an_error(tmp_path: Path) -> None:
     root = _copy(tmp_path)
-    f = root / "courses" / "areaxo-loop.toml"
-    f.write_text(f.read_text().replace('location = "area-xo"', 'location = "atlantis"'))
+    f = root / "courses" / "tokyo-loop.toml"
+    f.write_text(f.read_text().replace('location = "tokyo"', 'location = "atlantis"'))
     with pytest.raises(ContentError, match="no location 'atlantis'"):
         load(root)
 

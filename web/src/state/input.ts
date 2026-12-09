@@ -12,6 +12,10 @@ export const controllerName = signal<string | null>(null);
 export const inputSource = signal<"radio" | "gamepad" | "keyboard" | "touch" | "server" | "none">(
   "none",
 );
+/** Whether the keyboard flies beside a controller (Keyboard flying on, a controller plugged in):
+ * its switches can take over the controller's (input/radio.ts), and a touch screen shows them
+ * as buttons (ui/sticks.ts). */
+export const keysBeside = signal(false);
 /** Whether the player is on a touch screen (input/touch.ts): with no controller, the sticks are
  * on the glass (ui/sticks.ts), and the UI says "tap", not a key. */
 export const touchScreen = signal(false);

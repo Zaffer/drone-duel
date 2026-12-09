@@ -38,6 +38,8 @@ export interface Prefs {
     calibrations: Record<string, Calibration>;
     /** Read the radio in the server (Linux evdev) rather than through Chrome. */
     serverRadio: boolean;
+    /** Keyboard flying: alone with no controller, beside one with one (input/radio.ts). */
+    keyboard: boolean;
   };
   graphics: {
     quality: "low" | "medium" | "high";
@@ -74,7 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   player: { name: "Pilot" },
   video: { system: "analog", analog: "auto", vtxMw: 25, osd: true, tiltDeg: null },
   view: { initial: "fpv", chaseDistance: 4, fovDeg: 75 },
-  controls: { calibrations: {}, serverRadio: false },
+  controls: { calibrations: {}, serverRadio: false, keyboard: false },
   graphics: { quality: "high", maxFps: 0, timeOfDay: 12 },
   audio: { on: true, master: 0.8, motors: 0.6, effects: 0.8 },
   hud: { minimap: true, dials: true, units: "metric" },

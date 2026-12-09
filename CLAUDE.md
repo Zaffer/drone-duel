@@ -7,16 +7,28 @@ is TypeScript in `web/` (bun). ArduPilot, INAV and Betaflight SITL and mavlink-r
 `external/` via `scripts/setup.sh`; Betaflight is built there with `scripts/betaflight-sitl.patch`
 (change the patch, not the checkout).
 
-- The web version (DESIGN.md §18) is the same page with no server: Betaflight's 5" quad and
-  the truck, in Free Fly, Race and Duel. `scripts/setup-web.sh` builds its simulator
-  (`external/web/sim/sim.wasm`: cudaflight's lockstep Betaflight with
-  `scripts/cudaflight-web.patch` and `web/wasm/bfweb.c`, and the plant's generated C);
+- The web version (DESIGN.md §18) is the same page with no server: Betaflight's 5" quad,
+  INAV's Chupito and the truck, in Free Fly, Race and Duel. `scripts/setup-web.sh` builds its
+  simulator (`external/web/sim/sim.wasm`: cudaflight's lockstep Betaflight with
+  `scripts/cudaflight-web.patch` and `web/wasm/bfweb.c`, and the plant's generated C; and
+  `inav.wasm`: INAV 9.1's SITL with `scripts/inav-web.patch` and `web/wasm/inavweb.c`, which
+  needs Ruby, or podman for `scripts/ruby-in-container`; change the patch, not the checkout in
+  `external/inav-src`);
   `uv run duels web` builds the page into `web/dist-web/` and serves it. The page reaches its
   server only through `link` and `api` (`web/src/net/`); the web build swaps both for a worker
   (`web/src/sim/`, which imports nothing of the page's) and files. A change to the protocol,
-  the session, the quad's model, the weather or Betaflight's MSP on the server has its twin in
+  the session, the quad's or the wing's model, the weather, the X-Plane bridge or Betaflight's or
+  INAV's MSP on the server has its twin in
   `web/src/sim/`. `uv run duels gen-web` rewrites what is generated for it (its tests'
   fixtures; `web/wasm/sfd.c`, never by hand).
+- Betaflight's configurator is in the page (DESIGN.md §6.6; Options → Firmware):
+  betaflight-configurator, built unchanged by `scripts/setup-configurator.sh` into `external/`
+  and shown in a frame, talking to UART1 through the server's `/ws/configurator`
+  (`server/configurator.py`); in the web version through `web/src/configurator-socket.ts` to
+  the worker. A reboot asked there is SITL exiting with 0, which `firmware/betaflight.py`
+  starts again (the worker: a new module instance). What the player saves there is kept apart
+  from the game's settings as CLI commands (`firmware/tune.py`, twin `web/src/sim/tune.ts`,
+  both held to `web/test/fixtures/tune.json`) and typed in after the game's files.
 - Run everything with `uv run`; never bare `python`. The game is `uv run duels` (serves the page
   on port 8600 and opens Chrome); `uv run duels doctor` says what is missing.
 - No node here: use bun (`~/.bun/bin/bun`, `bunx`). `cd web && bun run build` builds the page;

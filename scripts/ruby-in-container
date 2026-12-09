@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Ruby for INAV's web build (scripts/setup-web.sh), where Ruby is not installed: the official
+# Ruby image under podman (or docker), with this machine's paths mounted where they are, so
+# INAV's settings generator (src/utils/settings.rb) reads and writes the same files it would
+# natively. That image has g++ too, which the generator runs to evaluate INAV's settings'
+# constants. INAV's CMake passes the generator's inputs in the environment (CFLAGS, TARGET,
+# SETTINGS_CXX), so those go in.
+set -euo pipefail
+
+IMAGE="${RUBY_IMAGE:-docker.io/library/ruby:3.3-bookworm}"
+if command -v podman >/dev/null; then
+    RUN=(podman run --rm --userns=keep-id)
+elif command -v docker >/dev/null; then
+    RUN=(docker run --rm --user "$(id -u):$(id -g)")
+else
+    echo "ruby-in-container: neither podman nor docker is installed" >&2
+    exit 1
+fi
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+exec "${RUN[@]}" \
+    -v "$ROOT:$ROOT" -w "$PWD" \
+    -e CFLAGS -e TARGET -e SETTINGS_CXX \
+    "$IMAGE" ruby "$@"

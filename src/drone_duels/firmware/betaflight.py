@@ -11,8 +11,21 @@ system's: the OSD's grid and layout) are typed into a fresh eeprom by SITL itsel
 load, save, exit) before it boots. A hash beside the eeprom says which settings it holds, and
 which build saved them, so unchanged ones are not typed in again. `--config` exits 0 whatever it
 met: a setting it rejects shows only in its output (###ERROR ...###), which is read for one. It
-listens on ports of its own meanwhile (ports.SlotPorts.betaflight_config_sim_base): the physics'
-state arriving as it types the settings in crashes it.
+listens on ports of its own meanwhile (ports.SlotPorts.betaflight_config_sim_base and
+betaflight_config_tcp_base): the physics' state arriving as it types the settings in crashes it.
+
+The player's own settings (firmware.tune, DESIGN.md §6.6): what they change in the configurator
+is in the eeprom only, so it is kept apart as commands and typed in after the game's files
+(`configure`'s `kept`; one the firmware rejects is said, not fatal). Beside the eeprom is the
+firmware's `dump all` of it as the game typed it (baseline.dump); whenever the eeprom has been
+written since (looked at as a reboot ends, as the configurator closes, as it stops), a SITL of
+its own dumps a copy of it and what differs is the player's (`Betaflight.keep_tune`). Only in a
+run its configurator was used in: Betaflight saves on its own too (a stick command's
+accelerometer trim, say), and a flight that never opened the configurator leaves nothing kept.
+An eeprom just made with the player's commands in it is read back the same way, so what is
+kept is always what the firmware holds: a tune taken from a dump of theirs (`tune.add`) loses
+what was the game's anyway, what an earlier command of theirs set otherwise, and what the
+firmware rejected.
 
 RC: SITL reads packets of a timestamp and 16 pulse widths on its RC port (RX_UDP). Until the
 page sends sticks a receiver sitting idle is played (throttle low, arm switch low, the rest
@@ -44,8 +57,15 @@ POSHOLD, the game uploads the path's waypoints and then sets the switch high. It
 ap_max_velocity, cutting the corners of those before the last (fly-by), and holds at the last;
 the switch going low and high again starts it over from the first, so the path goes round until
 a hover or a land overtakes it (the switch low: POSHOLD holds it where it is).
+
+Its configurator (DESIGN.md §6.6) talks to UART1, MSP and the CLI, as to a board's USB port: the
+server bridges the page to it (`configurator_port`). A reboot asked there (Save and Reboot, the
+CLI's `save` and `exit`) is SITL exiting with 0: it is started again on the eeprom as it left
+it, as a board comes back, and the links to it (MSP, the OSD, missions) open again by
+themselves.
 """
 
+import contextlib
 import hashlib
 import logging
 import shutil
@@ -58,6 +78,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from drone_duels.firmware import tune
 from drone_duels.firmware.inav import AirUnit, MspLink, ended, load_settings, osd_message
 from drone_duels.server.protocol import VideoSystem
 from drone_duels.session.base import (
@@ -94,6 +115,8 @@ READY_S = 60.0
 boot grace, calibrates."""
 POLL_S = 0.5
 TELEMETRY_HZ = 10.0
+REBOOT_POLL_S = 0.05
+"""How often SITL is looked at for a reboot (its exit with 0), s."""
 
 # Flying itself (the module's docstring): the sticks, µs, as quad5.cli sets them.
 ARM_HIGH = 2000
@@ -286,10 +309,12 @@ def commands(settings: str) -> list[str]:
     return out
 
 
-def settings_hash(settings: str, binary: Path) -> str:
-    """The settings, and the build that saved them: another build may lay its eeprom out
-    otherwise, and boot on its defaults from an older one's."""
+def settings_hash(settings: str, binary: Path, kept: Sequence[str] = ()) -> str:
+    """The settings (the game's, then the player's own), and the build that saved them: another
+    build may lay its eeprom out otherwise, and boot on its defaults from an older one's."""
     digest = hashlib.sha256("\n".join(commands(settings)).encode())
+    if kept:
+        digest.update(("\n# kept\n" + "\n".join(kept)).encode())
     digest.update(binary.read_bytes())
     return digest.hexdigest()[:16]
 
@@ -301,19 +326,13 @@ def sitl_args(binary: Path, sim_base: int, tcp_base: int) -> list[str]:
     return [stdbuf, "-oL", "-eL", *args] if stdbuf else args
 
 
-def configure(binary: Path, workdir: Path, settings: str, sim_base: int, tcp_base: int) -> bool:
-    """Type `settings` into a fresh eeprom in `workdir`, unless it already holds them. True when
-    it did. Raises FirmwareError on a setting Betaflight rejects."""
-    marker = workdir / "settings.hash"
-    eeprom = workdir / "eeprom.bin"
-    digest = settings_hash(settings, binary)
-    if marker.exists() and marker.read_text().strip() == digest and eeprom.exists():
-        return False
-    eeprom.unlink(missing_ok=True)
-    marker.unlink(missing_ok=True)
-    cli = workdir / "settings.cli"
-    cli.write_text("\n".join(commands(settings)) + "\n")
-    args = [*sitl_args(binary, sim_base, tcp_base), "--config", cli.name]
+def run_cli(
+    binary: Path, workdir: Path, lines: Sequence[str], sim_base: int, tcp_base: int, name: str
+) -> str:
+    """SITL's `--config` on the eeprom in `workdir` (a fresh one if there is none): `lines` are
+    typed into its CLI and saved, and it exits. Its output, the CLI's with it."""
+    (workdir / name).write_text("\n".join(lines) + "\n")
+    args = [*sitl_args(binary, sim_base, tcp_base), "--config", name]
     try:
         run = subprocess.run(
             args,
@@ -326,24 +345,76 @@ def configure(binary: Path, workdir: Path, settings: str, sim_base: int, tcp_bas
         )
     except subprocess.TimeoutExpired:
         raise FirmwareError(f"Betaflight took over {CONFIG_S:.0f} s to take its settings") from None
-    (workdir / "config.log").write_text(
-        "".join(
-            line
-            for line in (run.stdout + run.stderr).splitlines(keepends=True)
-            if not line.startswith("[FLASH_ProgramWord]")
-        )
+    out = "".join(
+        line
+        for line in (run.stdout + run.stderr).splitlines(keepends=True)
+        if not line.startswith("[FLASH_ProgramWord]")
     )
-    errors = [line.strip("#") for line in run.stdout.splitlines() if line.startswith("###ERROR")]
-    if errors:
-        raise FirmwareError(f"Betaflight rejected its settings: {'; '.join(errors)}")
-    if run.returncode != 0 or not eeprom.exists():
+    if run.returncode != 0:
+        (workdir / "config.log").write_text(out)
         raise FirmwareError(
             f"Betaflight could not save its settings ({run.returncode}): see "
             f"{workdir / 'config.log'}"
         )
+    return out
+
+
+def rejected(output: str) -> list[str]:
+    """What the CLI refused, from its output."""
+    return [line.strip("#") for line in output.splitlines() if line.startswith("###ERROR")]
+
+
+def dump(binary: Path, eeprom: Path, scratch: Path, sim_base: int, tcp_base: int) -> str:
+    """The firmware's `dump all` of the eeprom image `eeprom`, by a SITL of its own on a copy in
+    `scratch`."""
+    scratch.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(eeprom, scratch / "eeprom.bin")
+    out = run_cli(binary, scratch, [tune.DUMP], sim_base, tcp_base, "dump.cli")
+    return out[max(0, out.find("# version")) :]
+
+
+def configure(
+    binary: Path,
+    workdir: Path,
+    settings: str,
+    sim_base: int,
+    tcp_base: int,
+    kept: Sequence[str] = (),
+) -> list[str] | None:
+    """Type `settings`, then `kept` (the player's own commands), into a fresh eeprom in
+    `workdir`, unless it already holds them: then None. Else what of `kept` Betaflight rejected.
+    Raises FirmwareError on a setting of the game's it rejects."""
+    marker = workdir / "settings.hash"
+    eeprom = workdir / "eeprom.bin"
+    baseline = workdir / "baseline.dump"
+    digest = settings_hash(settings, binary, kept)
+    held = marker.exists() and marker.read_text().strip() == digest
+    if held and eeprom.exists() and baseline.exists():
+        return None
+    eeprom.unlink(missing_ok=True)
+    marker.unlink(missing_ok=True)
+    out = run_cli(binary, workdir, commands(settings), sim_base, tcp_base, "settings.cli")
+    (workdir / "config.log").write_text(out)
+    errors = rejected(out)
+    if errors:
+        raise FirmwareError(f"Betaflight rejected its settings: {'; '.join(errors)}")
+    if not eeprom.exists():
+        raise FirmwareError(f"Betaflight saved no settings: see {workdir / 'config.log'}")
+    baseline.write_text(dump(binary, eeprom, workdir / "dump", sim_base, tcp_base))
+    refused: list[str] = []
+    if kept:
+        out = run_cli(binary, workdir, kept, sim_base, tcp_base, "tune.cli")
+        with (workdir / "config.log").open("a") as log_file:
+            log_file.write(out)
+        refused = rejected(out)
     marker.write_text(digest)
     log.info("Betaflight configured")
-    return True
+    return refused
+
+
+def tune_message(vehicle: str, video: str, lines: Sequence[str]) -> dict[str, Any]:
+    """protocol.TuneData: the player's own commands kept for a vehicle."""
+    return {"ch": "tune", "vehicle": vehicle, "video": video, "lines": list(lines)}
 
 
 # The session's firmware.
@@ -382,6 +453,18 @@ class Betaflight(Firmware):
         self._t0 = time.monotonic()
         self._stopped = False
         self._missions: MissionLink | None = None
+        self._dead = False
+        """A reboot that could not start it again."""
+        self._settings = ""
+        """The game's settings, as typed in."""
+        self._tune_lock = threading.Lock()
+        self._tune_seen = b""
+        """The eeprom's hash when its settings were last compared with the game's."""
+        self._tune_kept: list[str] = []
+        """The player's own commands in the eeprom now."""
+        self._tune_off = False
+        self._configured = False
+        """Its configurator has been plugged in, this run."""
 
     @property
     def log_path(self) -> Path:
@@ -399,31 +482,135 @@ class Betaflight(Firmware):
             raise FirmwareError(f"Betaflight settings missing: {', '.join(missing)}")
         ports = ctx.ports
         ctx.workdir.mkdir(parents=True, exist_ok=True)
-        configure(
+        self._settings = load_settings(files)
+        self._tune_kept = tune.kept(tune.load(ctx.vehicle.id), ctx.video)
+        refused = configure(
             self.binary,
             ctx.workdir,
-            load_settings(files),
+            self._settings,
             ports.betaflight_config_sim_base,
-            ports.betaflight_tcp_base,
+            ports.betaflight_config_tcp_base,
+            self._tune_kept,
         )
+        if refused:
+            self._say(
+                "warn",
+                f"Betaflight did not take {len(refused)} of your own settings: "
+                + "; ".join(refused[:3]),
+            )
+        if refused is not None and self._tune_kept:
+            self.keep_tune(made=True)
+        self._tune_seen = self._eeprom_hash()
+        self._spawn("wb")
+        self._rc_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._thread(self._rc_idle_loop, "betaflight-rc")
+        self._thread(self._reboot_loop, "betaflight-reboot")
+        self.air_unit = AirUnit(ports.betaflight_osd, self._osd, video=ctx.video, grids=OSD_GRIDS)
+        self.air_unit.start()
+
+    def _spawn(self, log_mode: str) -> None:
+        """SITL, on the eeprom in the vehicle's directory; its log from the start ("wb") or on
+        from a reboot ("ab")."""
+        ports = self.ctx.ports
         args = sitl_args(self.binary, ports.betaflight_sim_base, ports.betaflight_tcp_base)
         log.info("Betaflight: %s", " ".join(args))
-        with self.log_path.open("wb") as out:
+        with self.log_path.open(log_mode) as out:
             # SIGPIPE stays ignored (as Python has it): SITL writes its TCP UARTs with send().
             self.proc = subprocess.Popen(
                 args,
-                cwd=ctx.workdir,
+                cwd=self.ctx.workdir,
                 stdout=out,
                 stderr=subprocess.STDOUT,
                 stdin=subprocess.DEVNULL,
                 restore_signals=False,
             )
-        self._rc_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._thread(self._rc_idle_loop, "betaflight-rc")
-        self.air_unit = AirUnit(ports.betaflight_osd, self._osd, video=ctx.video, grids=OSD_GRIDS)
-        self.air_unit.start()
+
+    def _reboot_loop(self) -> None:
+        """A reboot (the module's docstring) is SITL exiting with 0: start it again."""
+        while not self._stop.wait(REBOOT_POLL_S):
+            if self.proc is None or self.proc.poll() != 0:
+                continue
+            self._say("info", "Betaflight is rebooting")
+            self._telemetry = None
+            try:
+                self._spawn("ab")
+            except OSError as exc:
+                self._dead = True
+                log.error("Betaflight did not start again: %s", exc)
+                return
+            self.keep_tune()
+
+    def configurator_port(self) -> int | None:
+        return self.ctx.ports.betaflight_configurator
+
+    def configurator_closed(self) -> None:
+        self._configured = True
+        self._thread(self.keep_tune, "betaflight-tune")
+
+    # The player's own settings (the module's docstring).
+
+    def _eeprom_hash(self) -> bytes:
+        try:
+            return hashlib.sha256((self.ctx.workdir / "eeprom.bin").read_bytes()).digest()
+        except OSError:
+            return b""
+
+    def keep_tune(self, made: bool = False) -> None:
+        """If the eeprom has been written since it was last looked at, keep what of it is the
+        player's own (firmware.tune), and say so to the page. `made`: it has just been made,
+        with the player's commands typed in: read back whatever."""
+        ctx = self.ctx
+        with self._tune_lock:
+            seen = self._eeprom_hash()
+            looked = self._configured and seen != self._tune_seen
+            if self._tune_off or not seen or not (made or looked):
+                return
+            try:
+                now = dump(
+                    self.binary,
+                    ctx.workdir / "eeprom.bin",
+                    ctx.workdir / "dump",
+                    ctx.ports.betaflight_config_sim_base,
+                    ctx.ports.betaflight_config_tcp_base,
+                )
+                baseline = (ctx.workdir / "baseline.dump").read_text()
+            except (OSError, FirmwareError) as exc:
+                log.warning("Betaflight's settings could not be read back: %s", exc)
+                return
+            self._tune_seen = seen
+            changed = tune.changes(now, baseline)
+            text = tune.keep(tune.load(ctx.vehicle.id), ctx.video, changed)
+            tune.save(ctx.vehicle.id, text)
+            kept = tune.kept(text, ctx.video)
+            # The eeprom holds exactly these: the next start need not type them in again.
+            with contextlib.suppress(OSError):
+                (ctx.workdir / "settings.hash").write_text(
+                    settings_hash(self._settings, self.binary, kept)
+                )
+            if kept == self._tune_kept:
+                return
+            self._tune_kept = kept
+        self._say("info", f"kept {len(kept)} of your own Betaflight settings")
+        self.events.publish(tune_message(ctx.vehicle.id, ctx.video, kept))
+
+    def forget_tune(self, keep_first: bool = False) -> None:
+        if keep_first:
+            self.keep_tune()
+        with self._tune_lock:
+            self._tune_off = True
 
     def wait_ready(self, step: Callable[[str], None]) -> None:
+        try:
+            self._wait_ready(step)
+        except FirmwareError as exc:
+            if not self._tune_kept:
+                raise
+            raise FirmwareError(
+                f"{exc}. Your own Betaflight settings are in it: Options, Firmware puts the "
+                "game's back"
+            ) from None
+
+    def _wait_ready(self, step: Callable[[str], None]) -> None:
         deadline = time.monotonic() + READY_S
         step("waiting for Betaflight to fly the physics")
         while not self.physics.status.get("connected"):
@@ -672,7 +859,11 @@ class Betaflight(Firmware):
     # Stop.
 
     def alive(self) -> bool:
-        return self.proc is not None and self.proc.poll() is None
+        """Running, or between an exit with 0 (a reboot) and its start again."""
+        if self.proc is None or self._dead:
+            return False
+        code = self.proc.poll()
+        return code is None or (code == 0 and not self._stop.is_set())
 
     def stop(self) -> None:
         if self._stopped:
@@ -700,6 +891,7 @@ class Betaflight(Firmware):
                 self.proc.wait(2)
         if self.proc is not None:
             log.info("Betaflight SITL stopped: %s", ended(self.proc))
+            self.keep_tune()
         if self._rc_sock is not None:
             self._rc_sock.close()
             self._rc_sock = None
@@ -713,7 +905,7 @@ class Betaflight(Firmware):
 
     def _check(self, deadline: float, what: str) -> None:
         self.ctx.check()
-        if self.proc is not None and self.proc.poll() is not None:
+        if self.proc is not None and not self.alive():
             raise FirmwareError(
                 f"Betaflight SITL stopped ({ended(self.proc)}): see {self.log_path}"
             )

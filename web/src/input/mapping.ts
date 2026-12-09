@@ -119,6 +119,41 @@ export function keyboardChannels(keys: ReadonlySet<string>, state: KeyState, dt:
   ];
 }
 
+/** The keyboard's switches beside a controller (Keyboard flying on, with a radio or a gamepad
+ * plugged in): Enter and M take over the arm switch and the mode switch once each is first
+ * pressed, so a radio whose switch Chrome cannot read (the LiteRadio 2's CH5) still arms; until
+ * then the controller's own switch counts. */
+export interface KeySwitches {
+  armed: boolean;
+  modePos: number;
+  /** Whether Enter (or the touch screen's Arm) has been pressed since the vehicle started. */
+  arm: boolean;
+  /** Whether M (or the touch screen's mode button) has. */
+  mode: boolean;
+}
+
+/** A controller's channels with the keyboard beside it: the arrows and Q/E add to its sticks
+ * while held (the throttle stays the controller's), and the switches the keyboard has taken over
+ * are the keyboard's (`KeySwitches`). */
+export function withKeyboard(
+  ch: readonly number[],
+  keys: ReadonlySet<string>,
+  sw: KeySwitches,
+): number[] {
+  const k = (code: string) => (keys.has(code) ? 1 : 0);
+  const out = ch.slice(0, 16);
+  while (out.length < 8) out.push(-1);
+  const add = (i: number, by: number) => {
+    out[i] = Math.max(-1, Math.min(1, (out[i] ?? 0) + by));
+  };
+  add(0, k("ArrowRight") - k("ArrowLeft"));
+  add(1, k("ArrowUp") - k("ArrowDown"));
+  add(3, k("KeyE") - k("KeyQ"));
+  if (sw.arm) out[4] = sw.armed ? 1 : -1;
+  if (sw.mode) out[5] = sw.modePos - 1;
+  return out;
+}
+
 /** A touch screen's sticks (input/touch.ts) as a mode 2 radio: the left stick throttle and yaw,
  * the right roll and pitch, its Arm and Mode buttons the two switches. */
 export function touchChannels(

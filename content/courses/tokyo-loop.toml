@@ -1,0 +1,51 @@
+# Eight gates round a loop to the left; gate 1 straight ahead of the start pad.
+name = "Haneda Airport loop"
+location = "tokyo"
+laps = 2
+alt_ref = "agl"
+
+# The gate: a 2.7 m square frame, 0.26 m deep, round a 1.5 m square way through.
+[gate]
+inside_m = [1.5, 1.5]
+outside_m = [2.7, 2.7]
+depth_m = 0.26
+
+[[gates]]
+at = [35.5667583, 139.7765131]
+alt_m = 4.0
+ypr_deg = [214.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5664558, 139.7764313]
+alt_m = 5.5
+ypr_deg = [169.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5661948, 139.7766365]
+alt_m = 4.0
+ypr_deg = [124.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5661283, 139.7770084]
+alt_m = 5.5
+ypr_deg = [79.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5662952, 139.7773291]
+alt_m = 4.0
+ypr_deg = [34.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5665977, 139.7774109]
+alt_m = 5.5
+ypr_deg = [349.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5668587, 139.7772058]
+alt_m = 4.0
+ypr_deg = [304.9, 0.0, 0.0]
+
+[[gates]]
+at = [35.5669252, 139.7768339]
+alt_m = 5.5
+ypr_deg = [259.9, 0.0, 0.0]

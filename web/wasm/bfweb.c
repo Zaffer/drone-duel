@@ -2,7 +2,7 @@
 // drone-duels: Betaflight in the page. The harness of cudaflight's SITL_LOCKSTEP target built
 // to WebAssembly (scripts/setup-web.sh copies this file into the checkout's
 // src/platform/SIMULATOR/; scripts/cudaflight-web.patch builds it in place of the golden-trace
-// harness). The page's worker (web/src/sim/firmware.ts) is the other side of every function
+// harness). The page's worker (web/src/sim/module.ts) is the other side of every function
 // here.
 //
 // One module instance is one flight controller, on the virtual clock of sitl_lockstep.c: it
@@ -57,7 +57,10 @@ uint64_t __bf_delta = 0;
 // ===========================================================================
 
 #define BFW_RX_SIZE 4096    // to the flight controller
-#define BFW_TX_SIZE 32768   // from it: a whole HD OSD screen is a few kilobytes
+// From it: a whole HD OSD screen is a few kilobytes, and the CLI's `dump all` (its
+// configurator's backup, and how the page tells the player's settings from the game's:
+// web/src/sim/tune.ts) is written in one go, tens of kilobytes, with nobody reading meanwhile.
+#define BFW_TX_SIZE 262144
 
 typedef struct {
     serialPort_t port;

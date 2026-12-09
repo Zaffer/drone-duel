@@ -11,13 +11,35 @@
 import type { ContentMsg } from "../net/protocol.ts";
 import { type Incoming, type Outgoing, type SimData, WebSession } from "./session.ts";
 
-/** The page's first message: the content it loaded, and where the simulator's files are. */
+/** The page's first message: the content it loaded, where the simulator's files are, and the
+ * player's own flight controller settings as the page kept them (net/api.ts). */
 export interface Init {
   ch: "init";
   content: ContentMsg;
-  /** URLs of data/sim.json and sim/sim.wasm. */
+  /** URLs of data/sim.json, sim/sim.wasm (Betaflight's) and sim/inav.wasm (INAV's). */
   simData: string;
   module: string;
+  inavModule: string;
+  tunes: Record<string, string>;
+}
+
+/** The firmware's configurator, plugging into the quad's flight controller (DESIGN.md §6.6):
+ * `port` carries that serial port's bytes both ways, straight between the configurator's frame
+ * (configurator-socket.ts) and this worker, with "open" or "close" first from here (a flight
+ * controller is up, or none is), "close" from here when the flight controller drops the link
+ * (a reboot), and "close" from there as it unplugs. */
+export interface Plugging {
+  ch: "configurator";
+  /** Null: the configurator's frame has gone (a frame taken off the page says nothing down
+   * its port), so whatever is plugged in is unplugged. */
+  port: MessagePort | null;
+}
+
+/** The player's own settings for a vehicle have changed: for the page to keep ("": none). */
+export interface TuneKept {
+  ch: "tune-kept";
+  vehicle: string;
+  text: string;
 }
 
 /** Open-Meteo's elevation API (Copernicus DEM, 90 m; no key, open to pages), as the game's
@@ -43,7 +65,7 @@ const TICK_MS = 4;
 
 interface Scope {
   postMessage(message: unknown, transfer?: Transferable[]): void;
-  onmessage: ((e: MessageEvent<Init | Incoming>) => void) | null;
+  onmessage: ((e: MessageEvent<Init | Plugging | Incoming>) => void) | null;
 }
 const scope = self as unknown as Scope;
 const now = (): number => performance.now() / 1000;
@@ -54,6 +76,7 @@ const early: Incoming[] = [];
 async function start(init: Init): Promise<void> {
   const data = (await (await fetch(init.simData)).json()) as SimData;
   let module: Promise<WebAssembly.Module> | null = null;
+  let inavModule: Promise<WebAssembly.Module> | null = null;
   session = new WebSession({
     content: init.content,
     sim: data,
@@ -64,7 +87,17 @@ async function start(init: Init): Promise<void> {
       });
       return module;
     },
+    inavModule: () => {
+      inavModule ??= WebAssembly.compileStreaming(fetch(init.inavModule)).catch((err: unknown) => {
+        inavModule = null;
+        throw new Error(`could not load INAV: ${String(err)}`);
+      });
+      return inavModule;
+    },
     send: (msg: Outgoing) => scope.postMessage(msg),
+    tunes: init.tunes,
+    keepTune: (vehicle, text) =>
+      scope.postMessage({ ch: "tune-kept", vehicle, text } satisfies TuneKept),
     pose: (frame) => scope.postMessage(frame, [frame.buffer]),
     yield: () => new Promise((done) => setTimeout(done, 0)),
     groundAlt,
@@ -74,9 +107,38 @@ async function start(init: Init): Promise<void> {
   scope.postMessage({ ch: "open" });
 }
 
+/** Unplug the configurator plugged in now, if one is. */
+let unplugNow: (() => void) | null = null;
+
+function plugIn(port: MessagePort): void {
+  const drop = () => {
+    port.postMessage("close");
+    port.close();
+  };
+  const plug = session?.configurator((bytes) => port.postMessage(bytes), drop);
+  if (!plug) {
+    drop();
+    return;
+  }
+  const unplug = () => {
+    if (unplugNow === unplug) unplugNow = null;
+    plug.close();
+    port.close();
+  };
+  unplugNow = unplug;
+  port.onmessage = (e: MessageEvent<Uint8Array | "close">) => {
+    if (e.data === "close") unplug();
+    else plug.write(e.data);
+  };
+  port.postMessage("open");
+}
+
 scope.onmessage = (e) => {
   const msg = e.data;
-  if (msg.ch === "init") {
+  if (msg.ch === "configurator") {
+    if (msg.port) plugIn(msg.port);
+    else unplugNow?.();
+  } else if (msg.ch === "init") {
     start(msg).catch((err: unknown) => {
       scope.postMessage({
         ch: "log",

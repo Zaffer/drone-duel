@@ -1,0 +1,51 @@
+# Eight gates round a loop to the left; gate 1 straight ahead of the start pad.
+name = "Hongqiao Airport loop"
+location = "shanghai"
+laps = 2
+alt_ref = "agl"
+
+# The gate: a 2.7 m square frame, 0.26 m deep, round a 1.5 m square way through.
+[gate]
+inside_m = [1.5, 1.5]
+outside_m = [2.7, 2.7]
+depth_m = 0.26
+
+[[gates]]
+at = [31.2123466, 121.3350548]
+alt_m = 4.0
+ypr_deg = [176.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2120675, 121.3352119]
+alt_m = 5.5
+ypr_deg = [131.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2119651, 121.3355537]
+alt_m = 4.0
+ypr_deg = [86.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2120994, 121.3358800]
+alt_m = 5.5
+ypr_deg = [41.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2123918, 121.3359997]
+alt_m = 4.0
+ypr_deg = [356.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2126709, 121.3358427]
+alt_m = 5.5
+ypr_deg = [311.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2127732, 121.3355009]
+alt_m = 4.0
+ypr_deg = [266.8, 0.0, 0.0]
+
+[[gates]]
+at = [31.2126389, 121.3351745]
+alt_m = 5.5
+ypr_deg = [221.8, 0.0, 0.0]

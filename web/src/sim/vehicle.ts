@@ -14,9 +14,14 @@
 // idle is played (throttle low, arm switch low, the rest centred) at 50 Hz; then only the
 // pilot's. When they stop (`rcLost`) nothing more is fed: Betaflight's receiver loses its
 // link and its own failsafe flies.
+//
+// Its configurator (DESIGN.md §6.6) is plugged into UART1, MSP and the CLI, as into a board's
+// USB port: `toConfigurator` and `configurator` carry that port's bytes. A reboot asked there
+// ends the module's instance (module.ts's FirmwareExit); `reboot` puts the quad on a new one,
+// booted on the eeprom as the old one left it, the airframe where it was.
 
 import type { OsdMsg, TelemetryMsg } from "../net/protocol.ts";
-import type { Sim } from "./module.ts";
+import { CLI_UART, type Sim } from "./module.ts";
 import {
   ARM_SWITCH_BIT,
   blockers,
@@ -55,6 +60,8 @@ const OSD_POLL_FRAMES = 100;
 /** Frames between OSD screens passed on, at least (20 Hz). */
 const OSD_GAP_FRAMES = 50;
 const STOPPED_US = 1000;
+/** To the configurator's port at a time, bytes: within what its ring holds (bfweb.c). */
+const CLI_WRITE = 2048;
 /** The air unit's poll: Betaflight sends its OSD only to one it hears. */
 const OSD_POLL = new Uint8Array([...requestV1(MSP_FC_VARIANT), ...requestV1(MSP_STATUS)]);
 
@@ -63,7 +70,46 @@ export interface QuadEvents {
   osd(msg: OsdMsg): void;
 }
 
-export class BetaflightQuad {
+/** What the session flies (session.ts): Betaflight's quad here, or INAV's wing (inav-wing.ts):
+ * an airframe and its flight controller in lockstep, a millisecond a frame, with the things
+ * plugged into the flight controller (a receiver, a ground station, an air unit, and its
+ * configurator on UART1). */
+export interface Craft {
+  /** Frames since it booted. */
+  readonly frames: number;
+  /** The airframe's phase, as protocol.PhysicsMsg's. */
+  readonly phase: string;
+  readonly armed: boolean;
+  /** What stops the flight controller arming now, but the arm switch itself. */
+  readonly blocked: string[];
+  /** Where the configurator's port's bytes go, while one is plugged in. */
+  configurator: ((bytes: Uint8Array) => void) | null;
+  /** The pilot's sticks, µs from channel 1. */
+  rc(us: readonly number[]): void;
+  /** The pilot's sticks have stopped coming. */
+  rcLost(): void;
+  /** Back at the start. */
+  reset(): void;
+  /** Thrown from the hand (a hand-launched wing); nothing for others. */
+  launch(): void;
+  /** One millisecond of it all. */
+  frame(): void;
+  /** The map's ground under it, m above sea level. */
+  setGround(alt: number): void;
+  setWind(wind: Wind, gustNow: boolean): void;
+  /** The true pose (protocol.POSE_FIELDS) into `out`; false before there is one. */
+  pose(out: Float64Array): boolean;
+  /** The poses' clock starts again from 0. */
+  startClock(): void;
+  /** Bytes from the configurator, for its port. */
+  toConfigurator(bytes: Uint8Array): void;
+  /** What the firmware has said on the configurator's port since it was last read. */
+  hearConfigurator(): void;
+  /** The flight controller's eeprom as it is now. */
+  eeprom(): Uint8Array;
+}
+
+export class BetaflightQuad implements Craft {
   readonly model: QuadModel;
   /** Frames since it booted. */
   frames = 0;
@@ -72,6 +118,10 @@ export class BetaflightQuad {
   private rcUs: number[] | null = null;
   private readonly msp = new MspLink();
   private boxes: Uint8Array | null = null;
+  /** What the configurator has sent that the firmware has not taken yet. */
+  private toCli: Uint8Array[] = [];
+  /** Where the configurator's port's bytes go, while one is plugged in. */
+  configurator: ((bytes: Uint8Array) => void) | null = null;
   private round = new Map<number, Uint8Array>();
   private readonly osdReader = new MspReader();
   private readonly display: DisplayPort;
@@ -79,7 +129,7 @@ export class BetaflightQuad {
   private osdSent = -OSD_GAP_FRAMES;
 
   constructor(
-    private readonly sim: Sim,
+    public sim: Sim,
     airframe: Airframe,
     origin: readonly [number, number, number],
     headingDeg: number,
@@ -90,9 +140,31 @@ export class BetaflightQuad {
   ) {
     this.model = new QuadModel(sim, airframe, origin, headingDeg, wind, seed);
     this.display = new DisplayPort(OSD_GRIDS[video], video === "analog");
+    this.askBoxes();
+  }
+
+  private askBoxes(): void {
+    this.boxes = null;
     this.msp.ask(MSP_BOXIDS, (boxes) => {
       this.boxes = boxes;
     });
+  }
+
+  /** The flight controller rebooted: `sim` is the new instance, booted. What was plugged into
+   * the old one is plugged into it, and the airframe goes on from where it is. */
+  reboot(sim: Sim): void {
+    this.sim = sim;
+    this.model.rehost(sim);
+    this.motors.fill(STOPPED_US);
+    this.msp.reset();
+    this.round = new Map();
+    this.toCli = [];
+    this.askBoxes();
+  }
+
+  /** Bytes from the configurator, for its port. */
+  toConfigurator(bytes: Uint8Array): void {
+    this.toCli.push(bytes);
   }
 
   get phase(): Phase {
@@ -126,6 +198,29 @@ export class BetaflightQuad {
    * upset: the jump is only a GPS jump, and its attitude settles on the accelerometer). */
   reset(): void {
     this.model.reset();
+  }
+
+  /** A quad takes off from the ground. */
+  launch(): void {}
+
+  setGround(alt: number): void {
+    this.model.setGround(alt);
+  }
+
+  setWind(wind: Wind, gustNow: boolean): void {
+    this.model.setWind(wind, gustNow);
+  }
+
+  pose(out: Float64Array): boolean {
+    return this.model.pose(out);
+  }
+
+  startClock(): void {
+    this.model.t = 0;
+  }
+
+  eeprom(): Uint8Array {
+    return this.sim.eeprom();
   }
 
   /** One millisecond of the quad and its flight controller. */
@@ -174,6 +269,25 @@ export class BetaflightQuad {
       this.osdSent = this.frames;
       this.events.osd(this.display.screen);
     }
+
+    // The configurator's port: what it sent, as fast as the firmware takes it, and what the
+    // firmware has to say (to nobody, with none plugged in: a stale answer is not the next's).
+    while (this.toCli.length > 0) {
+      const next = this.toCli[0]!;
+      const took = sim.serialWrite(CLI_UART, next.subarray(0, CLI_WRITE));
+      if (took >= next.length) this.toCli.shift();
+      else this.toCli[0] = next.subarray(took);
+      if (took < Math.min(next.length, CLI_WRITE)) break;
+    }
+    this.hearConfigurator();
+  }
+
+  /** What the firmware has said on the configurator's port since it was last read. Also
+   * called for an instance about to be replaced: its last words there ("Rebooting") are how
+   * its configurator knows to plug in again. */
+  hearConfigurator(): void {
+    const said = this.sim.serialRead(CLI_UART);
+    if (said.length > 0) this.configurator?.(said.slice());
   }
 
   private reply(command: number, payload: Uint8Array): void {

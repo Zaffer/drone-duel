@@ -7,6 +7,11 @@ After v1 (DESIGN.md §17). Roughly in priority order within each group.
 - **Betaflight's 5" as a firmware choice on the 5" quad's card**, not a second card: it is a
   vehicle of its own today (`quad5-betaflight`).
 - A battery for Betaflight SITL: its simulator protocol carries none, so it reads no pack.
+- INAV's configurator for the Chupito, as Betaflight's is for the quad (§6.6). It is an
+  Electron application, not a web page: how it gets into the page is to be found out. Its
+  settings kept as Betaflight's are (`firmware/tune.py` reads a Betaflight dump; INAV's differs).
+- Betaflight's logo on the button that opens its configurator, if Betaflight gives written
+  permission (its hardware policy asks for it; §6.6).
 - **ArduPilot Rover on the truck.** Rapier stays the physics (tile collisions). A lockstep link
   between the page and Rover SITL's JSON backend, for practising rover missions.
 - **Our own 5" build** as a second SkyFlow-Dynamics parameter row (750 g, 6S, 2207 1950 KV), if
@@ -19,7 +24,7 @@ After v1 (DESIGN.md §17). Roughly in priority order within each group.
 - **Bring back the drone swarm** from Synetic-Labs/airmetal-swarm, branch `airmetal` (strip the
   AirMetal branding): the leader-follower launcher, ArduPilot FOLLOW, the geofence upload, the
   Logitech switch panel, the terminal panel and `rehearse`. It returns as a mode ("Swarm") with
-  AreaXO as its place, using the vehicle slots (DESIGN.md §3).
+  a place of its own, using the vehicle slots (DESIGN.md §3).
 - Swarm strike in Duel: the pilot flies the swarm against the truck, as on `main`.
 
 ## Visualisation

@@ -1,0 +1,23 @@
+name = "Tokyo: Haneda Airport"
+blurb = "Runway 22 at Haneda, on Tokyo Bay below the city."
+# On runway 22's centreline, 60 m in from its threshold (OurAirports' runways.csv), facing
+# down the runway; the ground is the threshold's surveyed elevation.
+origin = [35.567016, 139.776734]
+ground_alt_m = 10.7
+heading_deg = 214.9
+
+[[pads]]                    # player 1
+at = [35.567016, 139.776734]
+heading_deg = 214.9
+
+[[pads]]                    # player 2: 10 m to the left
+at = [35.566965, 139.776825]
+heading_deg = 214.9
+
+[wind]
+speed_ms = 3.0
+from_deg = 180.0
+turbulence = 1.0
+eddy_scale = 1.0
+gust_factor = 1.0
+gust_every_s = 10.0

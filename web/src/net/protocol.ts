@@ -36,6 +36,8 @@ export interface Protocol {
   StatusMsg?: StatusMsg;
   TargetMsg?: TargetMsg;
   TelemetryMsg?: TelemetryMsg;
+  TuneData?: TuneData;
+  TuneMsg?: TuneMsg;
   Vehicle?: Vehicle;
   VideoMsg?: VideoMsg;
   Weapon?: Weapon;
@@ -142,6 +144,7 @@ export interface ConfigMsg {
   map_keys: MapKeys;
   qgc_port: number;
   version: string;
+  configurators: ("ardupilot-copter" | "betaflight" | "inav" | "none")[];
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema
@@ -1044,6 +1047,36 @@ export interface TelemetryMsg {
    * what stops it arming
    */
   blockers: string[];
+}
+/**
+ * What is kept of the player's own flight controller settings for a vehicle, as the
+ * firmware's CLI commands, for the video system in use: after a TuneMsg, and whenever what
+ * its configurator saved has been kept.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "TuneData".
+ */
+export interface TuneData {
+  ch: "tune";
+  vehicle: string;
+  video: "analog" | "digital";
+  lines: string[];
+}
+/**
+ * The player's own flight controller settings for a vehicle, kept from its configurator
+ * (DESIGN.md §6.6): "get" asks what is kept (TuneData answers); "reset" forgets it; "import"
+ * adds the tune in `text`, the firmware's dump or diff from a quad of the player's own (its
+ * PID and rate profiles and filters: the rest is left out). The vehicle, if it is up, starts
+ * again on what is kept then.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "TuneMsg".
+ */
+export interface TuneMsg {
+  ch: "tune";
+  action: "get" | "reset" | "import";
+  vehicle: string;
+  text: string;
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema
