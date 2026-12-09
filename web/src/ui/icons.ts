@@ -4,7 +4,7 @@ const svg = (body: string, size = 22) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 
 export const icons = {
-  logo: `<svg viewBox="0 0 48 48" fill="none" stroke-width="3"><circle cx="12" cy="12" r="7" stroke="#FF6B35"/><circle cx="36" cy="12" r="7" stroke="#FF6B35"/><circle cx="12" cy="36" r="7" stroke="#FF6B35"/><circle cx="36" cy="36" r="7" stroke="#FF6B35"/><path d="M17 17l14 14M31 17L17 31" stroke="#22C7B8" stroke-width="4" stroke-linecap="round"/></svg>`,
+  logo: `<svg viewBox="5 5 110 110"><path fill="#FF6B35" d="M6 16H14A44 44 0 0 1 22 16.73V49.18A11 11 0 0 0 13.18 58H6ZM26 17.67A44 44 0 0 1 57.95 58H34.82A11 11 0 0 0 26 49.18ZM6 104H14A44 44 0 0 0 22 103.27V70.82A11 11 0 0 1 13.18 62H6ZM26 102.33A44 44 0 0 0 57.95 62H34.82A11 11 0 0 1 26 70.82ZM17 60a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z"/><path fill="#22C7B8" transform="matrix(-1 0 0 1 120 0)" d="M6 16H14A44 44 0 0 1 22 16.73V49.18A11 11 0 0 0 13.18 58H6ZM26 17.67A44 44 0 0 1 57.95 58H34.82A11 11 0 0 0 26 49.18ZM6 104H14A44 44 0 0 0 22 103.27V70.82A11 11 0 0 1 13.18 62H6ZM26 102.33A44 44 0 0 0 57.95 62H34.82A11 11 0 0 1 26 70.82ZM17 60a7 7 0 1 0 14 0a7 7 0 1 0 -14 0Z"/></svg>`,
   freefly: svg(
     '<path d="M3 12c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7z"/><circle cx="12" cy="12" r="2.5"/>',
   ),
